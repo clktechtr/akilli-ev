@@ -1,0 +1,28 @@
+# Evdeki yerel Mosquitto + buluta TLS koprusu
+per_listener_settings false
+allow_anonymous false
+password_file /mosquitto/config/passwd
+persistence true
+persistence_location /mosquitto/data/
+log_dest stdout
+log_type error
+log_type warning
+
+listener 1883
+
+connection bulut
+address __ALAN_ADI__:8883
+remote_username pazar
+remote_password __PAZAR_PAROLA__
+remote_clientid evkopru-__ID__
+bridge_cafile /etc/ssl/certs/ca-certificates.crt
+bridge_tls_version tlsv1.2
+cleansession true
+try_private true
+notifications false
+restart_timeout 5 60
+
+# yon "in": buluttan eve (komutlar), "out": evden buluta (durum ve olcumler)
+topic cmnd/# in 1
+topic stat/# out 1
+topic tele/# out 1

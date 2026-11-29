@@ -1,0 +1,9 @@
+.env
+device-credentials.txt
+mosquitto/passwd
+mosquitto/acl
+mosquitto/certs/
+mosquitto/data/
+api-data/
+caddy/
+node_modules/

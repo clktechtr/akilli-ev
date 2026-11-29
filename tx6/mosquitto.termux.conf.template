@@ -1,0 +1,18 @@
+# TX6 / Termux icin Mosquitto ayari (termux-kur.sh bu dosyadan backend/mosquitto/mosquitto.termux.conf uretir)
+# Yalnizca ev agi icin: TLS yok. 1883 portunu router'dan internete ACMA.
+allow_anonymous false
+password_file __DIR__/backend/mosquitto/passwd
+acl_file __DIR__/backend/mosquitto/acl
+
+persistence true
+persistence_location __DIR__/backend/mosquitto/data/
+autosave_interval 300
+
+log_dest stderr
+log_type error
+log_type warning
+log_type notice
+
+listener 1883
+
+# Ileride (Oracle hazir olunca) buraya bulut koprusu eklenecek.

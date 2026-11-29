@@ -1,0 +1,13 @@
+# Evdeki koprü: Tasmota gibi TLS bilmeyen cihazlar evdeki bu Mosquitto'ya (1883, yalnizca ev agi)
+# baglanir, kopru bunlari bulut sunucuya TLS ile tasir.
+# Evde 7/24 acik bir cihaz gerekir: Raspberry Pi, eski mini PC veya Docker calistiran herhangi bir kutu.
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    restart: unless-stopped
+    ports:
+      - "1883:1883"      # sadece ev agi icin; router'dan internete ACMA
+    volumes:
+      - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./passwd:/mosquitto/config/passwd:ro
+      - ./data:/mosquitto/data

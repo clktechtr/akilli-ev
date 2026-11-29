@@ -1,0 +1,561 @@
+/*
+  ODA UNITESI (ESP-12E/F, adaptor karti veya cilplak modul)
+  PRIZDAN BESLENEN (surekli acik) oda unitesi. Sicaklik olcer, OLED'de gosterir, hedef sicakligi
+  butonlarla ayarlatir. Termostat karari KOMBI unitesinde verilir (kombi_unit.ino v2): bu unite
+  sadece olcumu 10 sn'de bir gonderir. (Pille calisan ucuz surum icin oda_unit_pil.ino'ya bak.)
+
+  Kutuphaneler (Arduino IDE > Kutuphane Yoneticisi):
+    PubSubClient          (Nick O'Leary)
+    ArduinoJson           (Benoit Blanchon, 7.x)
+    U8g2                  (olikraus)
+    OneWire               (Paul Stoffregen)
+    DallasTemperature     (Miles Burton)
+    Adafruit AHTX0        (bagimliliklari ile birlikte kurulsun: BusIO, Unified Sensor)
+    DHT sensor library    (Adafruit)
+
+  Kart: "Generic ESP8266 Module" (veya NodeMCU 1.0 / Wemos D1 mini, adaptore gore)
+  Flash Size: 4MB (FS:2MB ...)   <- ayarlar kalici kaydedilsin diye dosya sistemi sart
+
+  MQTT konulari:
+    ev1/oda/sicaklik  -> {"t":21.53,"raw":21.40,"h":45.2,"s":"ds18b20","iv":10,"rssi":-60}   (10 sn'de bir)
+                         sensor hatasinda "t" yerine "err":"sensor" gelir (kombi bunu olcum saymaz)
+    ev1/oda/hedef     <-> "22.0"   (retained)  panel veya butonlar degistirir
+    ev1/oda/ayar      <-  {"sensor":"ds18b20","offset":0,"gain":1,"hist":0.3,"mode":"auto"} (retained)
+    ev1/oda/online    ->  "online"/"offline"  (LWT)
+    ev1/kombi/durum   <-  kombinin gercek durumu
+    ev1/kombi/online  <-  kombi unitesi cevrimici mi
+
+  Termostat (histerezis) ve guvenlik kurallari kombi_unit.ino icindedir.
+*/
+
+#include <ESP8266WiFi.h>
+#include <WiFiClientSecure.h>
+#include <PubSubClient.h>
+#include <LittleFS.h>
+#include <ArduinoJson.h>
+#include <Wire.h>
+#include <U8g2lib.h>
+#include <OneWire.h>
+#include <DallasTemperature.h>
+#include <Adafruit_AHTX0.h>
+#include <DHT.h>
+
+// ================== AYARLAR (BURAYI DEGISTIR) ==================
+#define WIFI_SSID        "WIFI_ADI"
+#define WIFI_PASS        "WIFI_SIFRE"
+
+#define MQTT_HOST        "evim.duckdns.org"   // yerel testte bilgisayarinin IP'si (ornek 192.168.1.50)
+#define USE_TLS          false                // sunucuda TLS kurunca true yap
+#define TLS_VERIFY       false                // true: sunucu sertifikasi dogrulanir (ca_isrg.h ayni klasorde, saat NTP'den alinir)
+#define OTA_ENABLED      true                 // kablosuz guncelleme: Arduino IDE > Arac > Port > "ag cihazlari"
+#define OTA_PASS         "degistir_ota_sifre" // kablosuz guncelleme parolasi, MUTLAKA degistir
+#define MQTT_PORT        1883                 // TLS: 8883
+#define MQTT_USER        "oda"
+#define MQTT_PASS        "oda_sifre"
+#define DEVICE_ID        "oda1"
+#define EV_ID            "ev1"
+
+// ---- Pinler (GPIO numarasi). Adaptor kartinda D-pin etiketleri farkli olabilir! ----
+//   NodeMCU/Wemos etiketleri: D1=GPIO5, D2=GPIO4, D5=GPIO14, D6=GPIO12, D7=GPIO13, D4=GPIO2
+#define PIN_SDA          4     // OLED + AHT10 ortak
+#define PIN_SCL          5
+#define PIN_DS18B20      14
+#define PIN_DHT          2
+#define PIN_BTN_UP       12    // diger ucu GND
+#define PIN_BTN_DOWN     13    // diger ucu GND
+
+// ---- Baslangic sensoru: "ds18b20", "aht10" veya "dht11" ----
+//   Sunucuya baglaninca panelden (Ayarlar > Aktif sensor) secilen sensor bunun yerine gecer.
+//   Panelde de ayni sensoru sec, yoksa panelin varsayilani (DS18B20) geri yuklenir.
+#define DEFAULT_SENSOR   "ds18b20"
+
+// ---- OLED tipi: 1.3" (SH1106) icin true, 0.96" (SSD1306) icin false ----
+#define USE_SH1106       true
+
+// ---- Davranis ----
+#define TARGET_MIN        5.0f
+#define TARGET_MAX        35.0f
+#define TARGET_STEP       0.5f     // buton adimi (panelden 0.1 hassasiyetle girilebilir)
+#define SENSE_MS          5000UL   // olcum araligi
+#define AVG_N             6        // hareketli ortalama (6 x 5 sn = 30 sn)
+#define PUBLISH_MS        10000UL
+#define SENSOR_TIMEOUT_MS 120000UL
+#define DISPLAY_DIM_MS    30000UL
+// ===============================================================
+
+// (Arduino IDE otomatik fonksiyon bildirimleri icin yapi ilk fonksiyondan once tanimlanmali)
+struct Btn {
+  uint8_t pin;
+  bool down;
+  unsigned long since;
+  unsigned long lastRepeat;
+};
+
+#if OTA_ENABLED
+  #include <ArduinoOTA.h>
+#endif
+#if USE_TLS && TLS_VERIFY
+  #include <time.h>
+  #include "ca_isrg.h"
+  static BearSSL::X509List caList;
+  static bool ntpStarted = false, tlsTimeOk = false;
+  // Sertifika tarihlerini kontrol edebilmek icin saat gerekir (NTP). Engellemez, hazir olana kadar baglanti beklenir.
+  static bool tlsPrepare() {
+    if (tlsTimeOk) return true;
+    if (!ntpStarted) { configTime(0, 0, "pool.ntp.org", "time.google.com"); ntpStarted = true; }
+    tlsTimeOk = time(nullptr) >= 1700000000UL;
+    return tlsTimeOk;
+  }
+#endif
+static void otaSafeState();
+#if OTA_ENABLED
+static bool otaStarted = false;
+static void otaLoop() {
+  if (WiFi.status() != WL_CONNECTED) return;
+  if (!otaStarted) {
+    ArduinoOTA.setHostname(DEVICE_ID);
+    ArduinoOTA.setPassword(OTA_PASS);
+    ArduinoOTA.onStart([]() { otaSafeState(); });
+    ArduinoOTA.begin();
+    otaStarted = true;
+  }
+  ArduinoOTA.handle();
+}
+#else
+static void otaLoop() {}
+#endif
+
+#define T_SIC      EV_ID "/oda/sicaklik"
+#define T_HEDEF    EV_ID "/oda/hedef"
+#define T_AYAR     EV_ID "/oda/ayar"
+#define T_ONLINE   EV_ID "/oda/online"
+#define T_KDURUM   EV_ID "/kombi/durum"
+#define T_KONLINE  EV_ID "/kombi/online"
+
+#if USE_TLS
+  WiFiClientSecure net;
+#else
+  WiFiClient net;
+#endif
+PubSubClient mqtt(net);
+
+#if USE_SH1106
+  U8G2_SH1106_128X64_NONAME_F_HW_I2C u8g2(U8G2_R0, U8X8_PIN_NONE);
+#else
+  U8G2_SSD1306_128X64_NONAME_F_HW_I2C u8g2(U8G2_R0, U8X8_PIN_NONE);
+#endif
+
+OneWire oneWire(PIN_DS18B20);
+DallasTemperature ds(&oneWire);
+Adafruit_AHTX0 aht;
+DHT dht(PIN_DHT, DHT11);
+
+// ---------------------------------------------------------------- durum
+struct Ayar {
+  String sensor;   // "ds18b20" | "aht10" | "dht11"
+  float offset;    // kalibrasyon: cal = raw * gain + offset
+  float gain;
+  float hist;      // histerezis (derece)
+  String mode;     // "auto" | "off"
+  float hedef;
+};
+Ayar ayar = {DEFAULT_SENSOR, 0.0f, 1.0f, 0.3f, "auto", 21.0f};
+
+Btn btnUp   = {PIN_BTN_UP,   false, 0, 0};
+Btn btnDown = {PIN_BTN_DOWN, false, 0, 0};
+
+float ringT[AVG_N];
+uint8_t ringCount = 0, ringIdx = 0;
+float rawAvg = NAN, calT = NAN, humidity = NAN;
+unsigned long lastValidMs = 0;
+bool everValid = false;
+
+bool dsOk = false, ahtOk = false, dsPending = false;
+unsigned long lastSense = 0, dsStart = 0, lastInit = 0;
+
+unsigned long lastPubMs = 0, lastDraw = 0, lastWake = 0;
+
+bool btnPending = false, hedefToPublish = false;
+unsigned long lastBtnMs = 0;
+bool dimmed = false;
+
+String kombiDurum = "";
+bool kombiOnline = false;
+unsigned long lastMqttTry = 0, lastWifiTry = 0;
+
+// ---------------------------------------------------------------- ayar kaydi
+void saveAyar() {
+  JsonDocument d;
+  d["sensor"] = ayar.sensor;
+  d["offset"] = ayar.offset;
+  d["gain"] = ayar.gain;
+  d["hist"] = ayar.hist;
+  d["mode"] = ayar.mode;
+  d["hedef"] = ayar.hedef;
+  File f = LittleFS.open("/ayar.json", "w");
+  if (!f) return;
+  serializeJson(d, f);
+  f.close();
+}
+
+void ringReset() {
+  ringCount = 0; ringIdx = 0;
+  rawAvg = NAN; calT = NAN; humidity = NAN;
+  everValid = false;
+}
+
+void initSensor() {
+  ringReset();
+  dsPending = false;
+  lastInit = millis();
+  lastSense = millis() - SENSE_MS;
+  if (ayar.sensor == "ds18b20") {
+    ds.begin();
+    dsOk = ds.getDeviceCount() > 0;
+    if (dsOk) { ds.setResolution(12); ds.setWaitForConversion(false); }
+    Serial.println(dsOk ? F("DS18B20 bulundu") : F("DS18B20 YOK"));
+  } else if (ayar.sensor == "aht10") {
+    ahtOk = aht.begin();
+    Serial.println(ahtOk ? F("AHT10 bulundu") : F("AHT10 YOK"));
+  } else {
+    dht.begin();
+    Serial.println(F("DHT11 secildi"));
+  }
+}
+
+void recalc() {
+  if (!isnan(rawAvg)) calT = rawAvg * ayar.gain + ayar.offset;
+}
+
+// JSON'dan ayarlari uygula. Degisiklik olduysa true doner.
+bool applyAyar(JsonDocument& d, bool save) {
+  bool changed = false, sensorChanged = false;
+
+  if (d["sensor"].is<const char*>()) {
+    String s = d["sensor"].as<String>();
+    if ((s == "ds18b20" || s == "aht10" || s == "dht11") && s != ayar.sensor) {
+      ayar.sensor = s; changed = true; sensorChanged = true;
+    }
+  }
+  if (d["mode"].is<const char*>()) {
+    String m = d["mode"].as<String>();
+    if ((m == "auto" || m == "off") && m != ayar.mode) { ayar.mode = m; changed = true; }
+  }
+  if (d["offset"].is<float>()) {
+    float v = d["offset"].as<float>();
+    if (v >= -10 && v <= 10 && fabsf(v - ayar.offset) > 0.0001f) { ayar.offset = v; changed = true; }
+  }
+  if (d["gain"].is<float>()) {
+    float v = d["gain"].as<float>();
+    if (v >= 0.5f && v <= 1.5f && fabsf(v - ayar.gain) > 0.0001f) { ayar.gain = v; changed = true; }
+  }
+  if (d["hist"].is<float>()) {
+    float v = d["hist"].as<float>();
+    if (v >= 0.1f && v <= 3.0f && fabsf(v - ayar.hist) > 0.0001f) { ayar.hist = v; changed = true; }
+  }
+  if (d["hedef"].is<float>()) {
+    float v = d["hedef"].as<float>();
+    if (v >= TARGET_MIN && v <= TARGET_MAX && fabsf(v - ayar.hedef) > 0.001f) { ayar.hedef = v; changed = true; }
+  }
+
+  if (sensorChanged) initSensor();
+  recalc();
+  if (changed && save) saveAyar();
+  return changed;
+}
+
+void loadAyar() {
+  if (!LittleFS.begin()) { Serial.println(F("LittleFS baslatilamadi (Flash Size ayarini kontrol et)")); return; }
+  File f = LittleFS.open("/ayar.json", "r");
+  if (!f) return;
+  JsonDocument d;
+  if (deserializeJson(d, f) == DeserializationError::Ok) applyAyar(d, false);
+  f.close();
+}
+
+// ---------------------------------------------------------------- sensor okuma
+void ringPush(float t) {
+  ringT[ringIdx] = t;
+  ringIdx = (ringIdx + 1) % AVG_N;
+  if (ringCount < AVG_N) ringCount++;
+  float s = 0;
+  for (uint8_t i = 0; i < ringCount; i++) s += ringT[i];
+  rawAvg = s / ringCount;
+  recalc();
+  lastValidMs = millis();
+  everValid = true;
+}
+
+void pushHumidity(float h) {
+  if (isnan(h) || h < 0 || h > 100) return;
+  humidity = isnan(humidity) ? h : humidity * 0.7f + h * 0.3f;
+}
+
+bool tempFresh() {
+  return everValid && (millis() - lastValidMs < SENSOR_TIMEOUT_MS);
+}
+
+void sensorLoop() {
+  unsigned long now = millis();
+
+  if (ayar.sensor == "ds18b20") {
+    if (!dsOk) { if (now - lastInit > 10000UL) initSensor(); return; }
+    if (!dsPending && now - lastSense >= SENSE_MS) {
+      ds.requestTemperatures();
+      dsPending = true; dsStart = now;
+    } else if (dsPending && now - dsStart >= 800) {
+      dsPending = false; lastSense = now;
+      float t = ds.getTempCByIndex(0);
+      if (t > -55.0f && t < 125.0f && t != 85.0f) ringPush(t);   // 85.0 = sensorun acilis degeri
+    }
+  } else if (ayar.sensor == "aht10") {
+    if (!ahtOk) { if (now - lastInit > 10000UL) initSensor(); return; }
+    if (now - lastSense >= SENSE_MS) {
+      lastSense = now;
+      sensors_event_t hum, temp;
+      if (aht.getEvent(&hum, &temp)) {
+        if (!isnan(temp.temperature)) ringPush(temp.temperature);
+        pushHumidity(hum.relative_humidity);
+      }
+    }
+  } else {  // dht11
+    if (now - lastSense >= SENSE_MS) {
+      lastSense = now;
+      float t = dht.readTemperature();
+      float h = dht.readHumidity();
+      if (!isnan(t)) ringPush(t);
+      pushHumidity(h);
+      if (isnan(t) || isnan(h)) Serial.println(F("DHT11 okunamadi (NaN): DATA kablosu, 10k direnc, 3.3V, GND ve GPIO2 pinini kontrol et"));
+      else Serial.printf("DHT11: %.1f C  nem %.0f %%\n", t, h);
+    }
+  }
+}
+
+// ---------------------------------------------------------------- butonlar
+void wakeDisplay() {
+  lastWake = millis();
+}
+
+void stepTarget(int dir) {
+  float v = ayar.hedef + dir * TARGET_STEP;
+  v = roundf(v * 10.0f) / 10.0f;
+  if (v < TARGET_MIN) v = TARGET_MIN;
+  if (v > TARGET_MAX) v = TARGET_MAX;
+  ayar.hedef = v;
+  btnPending = true;
+  lastBtnMs = millis();
+  wakeDisplay();
+}
+
+void handleBtn(Btn& b, int dir) {
+  bool pressed = (digitalRead(b.pin) == LOW);
+  unsigned long now = millis();
+  if (pressed && !b.down) {
+    if (now - b.since > 40) { b.down = true; b.since = now; b.lastRepeat = now; stepTarget(dir); }
+  } else if (pressed && b.down) {
+    if (now - b.since > 600 && now - b.lastRepeat > 150) { b.lastRepeat = now; stepTarget(dir); }
+  } else if (!pressed && b.down) {
+    b.down = false; b.since = now;
+  }
+}
+
+// ---------------------------------------------------------------- MQTT
+void onMessage(char* topic, byte* payload, unsigned int len) {
+  String t(topic);
+  String msg;
+  msg.reserve(len + 1);
+  for (unsigned int i = 0; i < len; i++) msg += (char)payload[i];
+
+  if (t == T_HEDEF) {
+    float v = msg.toFloat();
+    if (!btnPending && v >= TARGET_MIN && v <= TARGET_MAX && fabsf(v - ayar.hedef) > 0.001f) {
+      ayar.hedef = roundf(v * 10.0f) / 10.0f;
+      saveAyar();
+      wakeDisplay();
+    }
+  } else if (t == T_AYAR) {
+    JsonDocument d;
+    if (deserializeJson(d, msg) == DeserializationError::Ok) {
+      if (applyAyar(d, true)) wakeDisplay();
+    }
+  } else if (t == T_KDURUM) {
+    kombiDurum = msg;
+  } else if (t == T_KONLINE) {
+    kombiOnline = (msg == "online");
+  }
+}
+
+void connectWifi() {
+  if (WiFi.status() == WL_CONNECTED) return;
+  unsigned long now = millis();
+  if (lastWifiTry != 0 && now - lastWifiTry < 10000UL) return;
+  lastWifiTry = now;
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(WIFI_SSID, WIFI_PASS);
+}
+
+void connectMqtt() {
+  if (WiFi.status() != WL_CONNECTED || mqtt.connected()) return;
+  unsigned long now = millis();
+  if (lastMqttTry != 0 && now - lastMqttTry < 5000UL) return;
+  lastMqttTry = now;
+#if USE_TLS && TLS_VERIFY
+  if (!tlsPrepare()) return;
+#endif
+  if (mqtt.connect(DEVICE_ID, MQTT_USER, MQTT_PASS, T_ONLINE, 0, true, "offline")) {
+    mqtt.publish(T_ONLINE, "online", true);
+    mqtt.subscribe(T_HEDEF);
+    mqtt.subscribe(T_AYAR);
+    mqtt.subscribe(T_KDURUM);
+    mqtt.subscribe(T_KONLINE);
+    Serial.println(F("MQTT baglandi"));
+  }
+}
+
+void publishLoop() {
+  if (!mqtt.connected()) return;
+  unsigned long now = millis();
+
+  // hedef (butondan degistiyse)
+  if (hedefToPublish) {
+    char hb[12];
+    snprintf(hb, sizeof(hb), "%.1f", ayar.hedef);
+    mqtt.publish(T_HEDEF, hb, true);
+    hedefToPublish = false;
+  }
+
+  // sicaklik: eski/gecersiz degeri ASLA gonderme (kombi guvenligi bunun uzerine kurulu).
+  // Sensor sorunluysa "err" gonderilir, kombi bunu olcum saymaz ve bayatlama suresi sonunda kapanir.
+  if (now - lastPubMs >= PUBLISH_MS) {
+    lastPubMs = now;
+    char buf[170];
+    int n;
+    if (tempFresh()) {
+      n = snprintf(buf, sizeof(buf), "{\"t\":%.2f,\"raw\":%.2f", calT, rawAvg);
+      if (!isnan(humidity)) n += snprintf(buf + n, sizeof(buf) - n, ",\"h\":%.1f", humidity);
+    } else {
+      n = snprintf(buf, sizeof(buf), "{\"err\":\"sensor\"");
+    }
+    snprintf(buf + n, sizeof(buf) - n, ",\"s\":\"%s\",\"iv\":%lu,\"rssi\":%d}",
+             ayar.sensor.c_str(), PUBLISH_MS / 1000UL, (int)WiFi.RSSI());
+    mqtt.publish(T_SIC, buf);
+  }
+}
+
+// ---------------------------------------------------------------- ekran
+void drawDisplay() {
+  char line[28];
+  u8g2.clearBuffer();
+
+  // ust satir: nem (veya sensor adi) ve baglanti
+  u8g2.setFont(u8g2_font_6x10_tf);
+  if (!isnan(humidity)) snprintf(line, sizeof(line), "NEM %%%d", (int)(humidity + 0.5f));
+  else snprintf(line, sizeof(line), "%s", ayar.sensor.c_str());
+  u8g2.drawStr(0, 9, line);
+  const char* netTxt = (WiFi.status() != WL_CONNECTED) ? "WIFI YOK" : (!mqtt.connected() ? "SUNUCU YOK" : "ONLINE");
+  u8g2.drawStr(128 - u8g2.getStrWidth(netTxt), 9, netTxt);
+
+  // buyuk sicaklik
+  if (tempFresh()) {
+    char tb[12];
+    snprintf(tb, sizeof(tb), "%.1f", calT);
+    u8g2.setFont(u8g2_font_logisoso28_tn);
+    u8g2.drawStr(4, 46, tb);
+    int w = u8g2.getStrWidth(tb);
+    u8g2.setFont(u8g2_font_6x10_tf);
+    u8g2.drawGlyph(4 + w + 4, 22, 0xb0);
+    u8g2.drawStr(4 + w + 11, 22, "C");
+  } else {
+    u8g2.setFont(u8g2_font_helvB12_tr);
+    u8g2.drawStr(4, 38, "SENSOR YOK");
+  }
+
+  u8g2.drawHLine(0, 51, 128);
+
+  // alt satir: hedef ve kombi durumu
+  u8g2.setFont(u8g2_font_6x10_tf);
+  snprintf(line, sizeof(line), "H:%.1f", ayar.hedef);
+  u8g2.drawStr(0, 63, line);
+  const char* k;
+  if (ayar.mode == "off") k = "MOD:KAPALI";
+  else if (!kombiOnline) k = "KOMBI:YOK";
+  else k = (kombiDurum == "ON") ? "KOMBI:ACIK" : "KOMBI:KAPALI";
+  u8g2.drawStr(128 - u8g2.getStrWidth(k), 63, k);
+
+  u8g2.sendBuffer();
+}
+
+void displayLoop() {
+  unsigned long now = millis();
+  bool shouldDim = (now - lastWake > DISPLAY_DIM_MS);
+  if (shouldDim != dimmed) {
+    dimmed = shouldDim;
+    u8g2.setContrast(dimmed ? 20 : 255);
+  }
+  if (now - lastDraw >= 300) {
+    lastDraw = now;
+    drawDisplay();
+  }
+}
+
+// ---------------------------------------------------------------- setup / loop
+void setup() {
+  Serial.begin(115200);
+  Serial.println();
+  Serial.println(F("Oda unitesi basliyor"));
+
+  pinMode(PIN_BTN_UP, INPUT_PULLUP);
+  pinMode(PIN_BTN_DOWN, INPUT_PULLUP);
+
+  Wire.begin(PIN_SDA, PIN_SCL);
+  u8g2.begin();
+  Wire.begin(PIN_SDA, PIN_SCL);   // u8g2 varsayilan pinleri ayarlamis olabilir, tekrar zorla
+  u8g2.clearBuffer();
+  u8g2.setFont(u8g2_font_helvB12_tr);
+  u8g2.drawStr(10, 36, "AKILLI EV");
+  u8g2.sendBuffer();
+
+  loadAyar();
+  initSensor();
+
+#if USE_TLS
+#if TLS_VERIFY
+  caList.append(ISRG_X1);
+  caList.append(ISRG_X2);
+  net.setTrustAnchors(&caList);
+#else
+  net.setInsecure();   // yalnizca test icin: sertifika dogrulanmaz (TLS_VERIFY true yap)
+#endif
+  net.setBufferSizes(512, 512);
+#endif
+  mqtt.setServer(MQTT_HOST, MQTT_PORT);
+  mqtt.setCallback(onMessage);
+  mqtt.setBufferSize(512);
+  mqtt.setKeepAlive(30);
+
+  wakeDisplay();
+}
+
+void loop() {
+  connectWifi();
+  otaLoop();
+  connectMqtt();
+  if (mqtt.connected()) mqtt.loop();
+
+  handleBtn(btnUp, +1);
+  handleBtn(btnDown, -1);
+  if (btnPending && millis() - lastBtnMs > 1500UL) {
+    btnPending = false;
+    saveAyar();
+    hedefToPublish = true;
+  }
+
+  sensorLoop();
+  publishLoop();
+  displayLoop();
+}
+
+// OTA basladiginda guvenli duruma gec
+static void otaSafeState() {
+  
+}

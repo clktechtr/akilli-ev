@@ -1,0 +1,20 @@
+# Gizli / kuruluma ozel dosyalar: asla GitHub'a gitmez
+backend/.env
+backend/device-credentials.txt
+backend/mosquitto/passwd
+backend/mosquitto/acl
+backend/mosquitto/data/
+backend/mosquitto/mosquitto.termux.conf
+backend/api-data/
+backend/api/node_modules/
+backend/data/
+backend/certs/
+logs/
+backups/
+.guncelle-tmp/
+*.log
+*.db
+*.db-wal
+*.db-shm
+node_modules/
+firmware/**/secrets.h

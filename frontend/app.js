@@ -1,0 +1,1016 @@
+(() => {
+'use strict';
+
+const API = String((window.APP_CONFIG && window.APP_CONFIG.API_URL) || '').replace(/\/$/, '');
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const DAY_NAMES = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+const KIND_LABEL = { switch: 'Röle / Priz', sensor: 'Sensör', switch_sensor: 'Röle + Sensör' };
+const hasSwitch = (k) => k === 'switch' || k === 'switch_sensor';
+const hasSensor = (k) => k === 'sensor' || k === 'switch_sensor';
+
+let token = '';
+try { token = localStorage.getItem('token') || ''; } catch { /* depolama kapali */ }
+let me = null;
+let state = null;
+let currentView = 'home';
+let pollTimer = null, histTimer = null;
+let histHours = 24;
+let histData = null;
+let setupMode = false;
+
+// kullanici hedef sicakligi degistirirken sunucudan gelen eski deger ezmesin
+let localHedef = null, editUntil = 0, sendTimer = null;
+let calPoints = [];
+
+// cihazlar
+let devices = [];
+const devCards = new Map();
+let presets = [];
+let kinds = [];
+
+// ------------------------------------------------------------ yardimcilar
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+let toastTimer = null;
+function toast(msg, isErr) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.className = 'show' + (isErr ? ' err' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.className = ''; }, 2600);
+}
+
+async function api(path, method = 'GET', body) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = 'Bearer ' + token;
+  let res;
+  try {
+    res = await fetch(API + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch {
+    throw new Error('Sunucuya ulaşılamadı');
+  }
+  let data = null;
+  try { data = await res.json(); } catch { /* bos govde */ }
+  if (res.status === 401 && token && !path.startsWith('/api/auth')) {
+    logout(true);
+    throw new Error('Oturum süresi doldu');
+  }
+  if (!res.ok) throw new Error((data && data.error) || ('Hata ' + res.status));
+  return data;
+}
+
+const fmt1 = (n) => (typeof n === 'number' ? n.toFixed(1) : '--.-');
+function fmtAge(sec) {
+  if (sec < 90) return sec + ' sn önce';
+  if (sec < 5400) return Math.round(sec / 60) + ' dk önce';
+  return Math.round(sec / 3600) + ' sa önce';
+}
+function fmtEvery(sec) { return sec < 120 ? sec + ' sn' : Math.round(sec / 60) + ' dk'; }
+const round1 = (n) => Math.round(n * 10) / 10;
+const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
+const isAdmin = () => !!(me && me.role === 'admin');
+
+// ------------------------------------------------------------ giris / cikis
+async function showLogin() {
+  stopPolling();
+  $('#app').hidden = true;
+  $('#login').hidden = false;
+  $('#l-err').textContent = '';
+  try {
+    const s = await api('/api/auth/status');
+    setupMode = !!s.needsSetup;
+  } catch (e) {
+    setupMode = false;
+    $('#l-err').textContent = e.message + ' (' + (API || 'adres yok') + ')';
+  }
+  $('#login-sub').textContent = setupMode ? 'İlk kurulum: yönetici hesabını oluştur' : 'Hesabınla giriş yap';
+  $('#l-btn').textContent = setupMode ? 'Hesap oluştur' : 'Giriş yap';
+  $('#l-pass').autocomplete = setupMode ? 'new-password' : 'current-password';
+}
+
+function logout(silent) {
+  token = '';
+  try { localStorage.removeItem('token'); } catch { /* yoksay */ }
+  me = null; state = null; devices = [];
+  devCards.forEach((c) => c.root.remove());
+  devCards.clear();
+  showLogin();
+  if (!silent) toast('Çıkış yapıldı');
+}
+
+async function onLogin(ev) {
+  ev.preventDefault();
+  const btn = $('#l-btn');
+  btn.disabled = true;
+  $('#l-err').textContent = '';
+  try {
+    const r = await api(setupMode ? '/api/auth/register' : '/api/auth/login', 'POST', {
+      email: $('#l-email').value.trim(),
+      password: $('#l-pass').value,
+    });
+    token = r.token;
+    try { localStorage.setItem('token', token); } catch { /* yoksay */ }
+    $('#l-pass').value = '';
+    await startApp();
+  } catch (e) {
+    $('#l-err').textContent = e.message;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function startApp() {
+  const r = await api('/api/me');
+  me = r.user;
+  $('#login').hidden = true;
+  $('#app').hidden = false;
+  $('#acc-email').textContent = me.email;
+  $('#acc-api').textContent = API;
+  $('#users-card').hidden = !isAdmin();
+  $('#sys-card').hidden = !isAdmin();
+  $('#dev-add-btn').hidden = !isAdmin();
+  if (r.homes[0]) $('#home-name').textContent = r.homes[0].name;
+  showView('home');
+  await poll();
+  loadHistory();
+  loadStats();
+  loadAlertPrefs();
+  pushRefresh();
+  loadSchedules();
+  if (isAdmin()) { loadUsers(); sysCheck(false, true); }
+  startPolling();
+}
+
+// ------------------------------------------------------------ gorunumler
+function showView(name) {
+  currentView = name;
+  $$('.view').forEach((v) => { v.hidden = v.id !== 'v-' + name; });
+  $$('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.view === name));
+  if (name === 'home') { loadHistory(); loadStats(); }
+  if (name === 'dev') loadDevices();
+  if (name === 'prog') loadSchedules();
+  if (name === 'set') { fillSettings(true); if (isAdmin()) { loadUsers(); sysCheck(false, false); } }
+  window.scrollTo(0, 0);
+}
+
+// ------------------------------------------------------------ durum cekme
+function startPolling() {
+  stopPolling();
+  pollTimer = setInterval(() => { if (!document.hidden) poll(); }, 3000);
+  histTimer = setInterval(() => { if (!document.hidden && currentView === 'home') { loadHistory(); loadStats(); } }, 60000);
+}
+function stopPolling() { clearInterval(pollTimer); clearInterval(histTimer); }
+
+async function poll() {
+  try {
+    state = await api('/api/state');
+    render();
+    if (currentView === 'dev') loadDevices();
+  } catch (e) {
+    const c = $('#conn');
+    c.textContent = e.message;
+    c.className = 'conn bad';
+  }
+}
+
+function setBadge(id, text, cls) {
+  const b = $(id);
+  b.textContent = text;
+  b.className = 'badge' + (cls ? ' ' + cls : '');
+}
+
+function render() {
+  if (!state) return;
+  const s = state;
+  $('#home-name').textContent = s.home.name;
+  const c = $('#conn');
+  c.textContent = s.mqtt ? '' : 'Sunucu–MQTT bağlantısı yok';
+  c.className = 'conn' + (s.mqtt ? '' : ' bad');
+
+  // "online" sunucuda hesaplanir: olcum araligina gore (pilli unite uyurken de dogru olur)
+  const stale = !s.oda.online || s.oda.t === null;
+  $('#temp').textContent = s.oda.t === null ? '--.-' : fmt1(s.oda.t);
+  $('#temp').style.opacity = stale ? '0.45' : '1';
+  $('#stale').textContent = s.oda.err ? 'Sensör hatası: ölçüm alınamıyor' : 'Veri güncel değil';
+  $('#stale').hidden = !stale;
+  $('#last-seen').textContent = s.oda.age === null ? ''
+    : 'Son ölçüm ' + fmtAge(s.oda.age) + (s.oda.iv && s.oda.iv > 30 ? ' · ' + fmtEvery(s.oda.iv) + ' bir' : '');
+  const bb = $('#b-batt');
+  if (s.oda.bp !== null) {
+    bb.hidden = false;
+    bb.textContent = 'Pil %' + s.oda.bp + (s.oda.b !== null ? ' · ' + s.oda.b.toFixed(2) + ' V' : '');
+    bb.className = 'badge ' + (s.oda.bp <= 15 ? 'bad' : s.oda.bp <= 30 ? 'hot' : 'ok');
+  } else {
+    bb.hidden = true;
+  }
+  $('#hum').textContent = s.oda.h !== null ? 'Nem %' + Math.round(s.oda.h) : (s.oda.sensor ? 'Sensör: ' + s.oda.sensor.toUpperCase() : '');
+
+  setBadge('#b-oda', 'Oda ünitesi: ' + (s.oda.online ? 'çevrimiçi' : 'çevrimdışı'), s.oda.online ? 'ok' : 'bad');
+  if (!s.kombi.online) setBadge('#b-kombi', 'Kombi: çevrimdışı', 'bad');
+  else if (s.kombi.durum === 'ON') setBadge('#b-kombi', 'Kombi: AÇIK', 'hot');
+  else setBadge('#b-kombi', 'Kombi: kapalı', '');
+
+  if (Date.now() > editUntil) {
+    localHedef = s.hedef;
+    $('#hedef').textContent = fmt1(s.hedef);
+  }
+  $$('#seg-mode button').forEach((b) => b.classList.toggle('on', b.dataset.mode === s.ayar.mode));
+
+  renderAway(s.away);
+  renderAlerts(s.alerts || []);
+  $('#cal-raw').textContent = s.oda.raw !== null ? s.oda.raw.toFixed(2) + ' °C' : '--';
+  $('#cal-cur').textContent = s.oda.t !== null ? s.oda.t.toFixed(2) + ' °C' : '--';
+  fillSettings(false);
+}
+
+function fillSettings(force) {
+  if (!state) return;
+  const a = state.ayar;
+  const set = (id, v) => { const e = $(id); if (force || document.activeElement !== e) e.value = v; };
+  set('#set-sensor', a.sensor);
+  set('#set-hist', a.hist);
+  set('#set-iv', a.iv);
+  set('#cal-offset', a.offset);
+  set('#cal-gain', a.gain);
+}
+
+// ------------------------------------------------------------ hedef ve mod
+function adjustHedef(d) {
+  const base = localHedef === null ? (state ? state.hedef : 21) : localHedef;
+  localHedef = clamp(round1(base + d), 5, 35);
+  $('#hedef').textContent = fmt1(localHedef);
+  editUntil = Date.now() + 4000;
+  clearTimeout(sendTimer);
+  sendTimer = setTimeout(async () => {
+    try {
+      const r = await api('/api/hedef', 'POST', { value: localHedef });
+      if (state) state.hedef = r.hedef;
+      editUntil = Date.now() + 1500;
+    } catch (e) { toast(e.message, true); editUntil = 0; }
+  }, 700);
+}
+
+async function setMode(mode) {
+  try {
+    const r = await api('/api/ayar', 'POST', { mode });
+    if (state) state.ayar = r.ayar;
+    render();
+    toast(mode === 'auto' ? 'Otomatik mod' : 'Termostat kapatıldı');
+  } catch (e) { toast(e.message, true); }
+}
+
+// ------------------------------------------------------------ uyarilar ve bildirimler
+function renderAlerts(list) {
+  const b = $('#alert-banner');
+  b.hidden = list.length === 0;
+  b.textContent = '';
+  list.forEach((a) => {
+    const row = el('div', 'al');
+    row.append(el('b', '', a.title), el('span', 'muted small', a.body));
+    b.append(row);
+  });
+}
+const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+function b64ToU8(b64) {
+  const pad = '='.repeat((4 - (b64.length % 4)) % 4);
+  const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+}
+async function pushSub() {
+  const reg = await navigator.serviceWorker.ready;
+  return { reg, sub: await reg.pushManager.getSubscription() };
+}
+async function pushRefresh() {
+  const st = $('#push-status'), tg = $('#push-toggle'), ts = $('#push-test');
+  if (!pushSupported()) {
+    st.textContent = 'Bu tarayıcıda anlık bildirim yok (iPhone’da önce uygulamayı ana ekrana ekle; APK için ayrı kurulum gerekir). Uyarılar yine ana sayfada görünür.';
+    tg.hidden = true; ts.hidden = true;
+    return;
+  }
+  if (Notification.permission === 'denied') {
+    st.textContent = 'Bildirim izni engellenmiş. Tarayıcı site ayarlarından izin ver.';
+    tg.hidden = true; ts.hidden = true;
+    return;
+  }
+  try {
+    const { sub } = await pushSub();
+    tg.hidden = false;
+    tg.textContent = sub ? 'Bu cihazda kapat' : 'Bu cihazda aç';
+    ts.hidden = !sub;
+    st.textContent = sub ? 'Bu cihazda bildirimler açık.' : 'Bu cihazda bildirimler kapalı.';
+  } catch (e) { st.textContent = 'Bildirim durumu okunamadı.'; }
+}
+async function pushToggle() {
+  try {
+    const { reg, sub } = await pushSub();
+    if (sub) {
+      await api('/api/push/subscribe', 'DELETE', { endpoint: sub.endpoint });
+      await sub.unsubscribe();
+      toast('Bildirimler kapatıldı');
+    } else {
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') { toast('Bildirim izni verilmedi', true); return pushRefresh(); }
+      const k = await api('/api/push/key');
+      const ns = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(k.key) });
+      await api('/api/push/subscribe', 'POST', { subscription: ns.toJSON() });
+      toast('Bildirimler açıldı');
+    }
+  } catch (e) { toast(e.message || 'Bildirim açılamadı', true); }
+  pushRefresh();
+}
+async function pushTest() {
+  try {
+    const r = await api('/api/push/test', 'POST', {});
+    toast(r.sent > 0 ? 'Test bildirimi gönderildi' : 'Gönderilemedi', r.sent === 0);
+  } catch (e) { toast(e.message, true); }
+}
+async function loadAlertPrefs() {
+  try {
+    const r = await api('/api/alerts');
+    const box = $('#alert-prefs');
+    box.textContent = '';
+    r.defs.forEach((d) => {
+      const lab = el('label');
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = r.prefs[d.key];
+      cb.onchange = async () => {
+        try { await api('/api/alerts', 'POST', { prefs: { [d.key]: cb.checked } }); } catch (e) { toast(e.message, true); cb.checked = !cb.checked; }
+      };
+      lab.append(cb, el('span', '', d.label));
+      box.append(lab);
+    });
+  } catch (e) { /* yoksay */ }
+}
+
+// ------------------------------------------------------------ tatil modu ve istatistik
+function fmtDur(min) {
+  const h = Math.floor(min / 60), m = min % 60;
+  return h > 0 ? h + ' sa ' + (m ? m + ' dk' : '') : m + ' dk';
+}
+function renderAway(a) {
+  const on = !!a;
+  $('#away-off').hidden = on;
+  $('#away-on').hidden = !on;
+  $('#away-state').textContent = on
+    ? 'Açık · ' + a.hedef.toFixed(1) + ' °C · ' + new Date(a.until).toLocaleString('tr-TR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + ' tarihine kadar'
+    : '';
+}
+async function startAway() {
+  try {
+    const r = await api('/api/away', 'POST', { hours: parseFloat($('#away-hours').value), hedef: parseFloat($('#away-hedef').value) });
+    if (state) { state.away = r.away; state.hedef = r.hedef; }
+    localHedef = null; editUntil = 0;
+    render();
+    toast('Tatil modu açıldı');
+  } catch (e) { toast(e.message, true); }
+}
+async function stopAway() {
+  try {
+    const r = await api('/api/away', 'DELETE');
+    if (state) { state.away = null; state.hedef = r.hedef; }
+    localHedef = null; editUntil = 0;
+    render();
+    toast('Tatil modu bitti, önceki ayarlar geri geldi');
+  } catch (e) { toast(e.message, true); }
+}
+let statsDays = 7;
+async function loadStats() {
+  try {
+    const r = await api('/api/stats?days=' + statsDays);
+    const max = Math.max(60, ...r.stats.map((d) => d.heatMin));
+    $('#stats-total').textContent = 'Toplam ' + fmtDur(r.totalHeatMin) + ' · günlük ortalama ' + fmtDur(Math.round(r.totalHeatMin / r.stats.length));
+    const list = $('#stats-list');
+    list.textContent = '';
+    r.stats.forEach((d) => {
+      const row = el('div', 'stat-row');
+      const [, mo, da] = d.date.split('-');
+      row.append(el('span', '', da + '.' + mo));
+      const bar = el('div', 'stat-bar');
+      const fill = document.createElement('i');
+      fill.style.width = Math.round((d.heatMin / max) * 100) + '%';
+      bar.append(fill);
+      row.append(bar, el('span', 'stat-val', fmtDur(d.heatMin) + (d.avgT !== null ? ' · ' + d.avgT.toFixed(1).replace('.', ',') + '°' : '')));
+      list.append(row);
+    });
+  } catch (e) { /* sessizce yoksay */ }
+}
+
+// ------------------------------------------------------------ grafik
+function cssVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+
+async function loadHistory() {
+  try {
+    histData = await api('/api/history?hours=' + histHours);
+    drawChart();
+  } catch { /* poll zaten hatayi gosteriyor */ }
+}
+
+function drawChart() {
+  drawChartOn($('#chart'), histData, histHours,
+    [{ key: 'hedef', color: 'cold', dash: [5, 4] }, { key: 't', color: 'accent' }], 'kombi');
+}
+
+// Genel cizgi grafik: series = [{ key, color: 'accent'|'cold', dash }], shadeKey = dolgulu bolge anahtari
+function drawChartOn(cv, data, hours, series, shadeKey) {
+  if (!cv || cv.offsetParent === null) return;
+  const dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth, h = cv.clientHeight;
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  const g = cv.getContext('2d');
+  if (!g) return;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  const muted = cssVar('--muted'), line = cssVar('--line');
+  const colors = { accent: cssVar('--accent'), cold: cssVar('--cold') };
+  g.font = '11px system-ui, sans-serif';
+  const pts = data ? data.points : [];
+  const vals = [];
+  pts.forEach((p) => series.forEach((s) => { if (p[s.key] !== null && p[s.key] !== undefined) vals.push(p[s.key]); }));
+  if (pts.length < 2 || !vals.length) {
+    g.fillStyle = muted; g.textAlign = 'center';
+    g.fillText('Henüz yeterli veri yok', w / 2, h / 2);
+    return;
+  }
+  const L = 34, R = 8, T = 8, B = 20;
+  let lo = Math.floor(Math.min(...vals) - 0.5), hi = Math.ceil(Math.max(...vals) + 0.5);
+  if (hi - lo < 3) { const m = (hi + lo) / 2; lo = Math.floor(m - 1.5); hi = lo + 3; }
+  const t0 = pts[0].ts, t1 = pts[pts.length - 1].ts + data.bucket;
+  const X = (ts) => L + ((ts - t0) / (t1 - t0)) * (w - L - R);
+  const Y = (v) => T + (1 - (v - lo) / (hi - lo)) * (h - T - B);
+
+  g.strokeStyle = line; g.fillStyle = muted; g.lineWidth = 1; g.textAlign = 'right';
+  for (let i = 0; i <= 4; i++) {
+    const v = lo + ((hi - lo) * i) / 4, y = Y(v);
+    g.beginPath(); g.moveTo(L, y); g.lineTo(w - R, y); g.stroke();
+    g.fillText(v.toFixed(v % 1 ? 1 : 0), L - 5, y + 4);
+  }
+  if (shadeKey) {
+    g.fillStyle = colors.accent; g.globalAlpha = 0.16;
+    pts.forEach((p) => { if (p[shadeKey]) g.fillRect(X(p.ts), T, Math.max(1, X(p.ts + data.bucket) - X(p.ts)), h - T - B); });
+    g.globalAlpha = 1;
+  }
+  g.fillStyle = muted;
+  const long = hours > 48;
+  const lab = (ts) => {
+    const d = new Date(ts * 1000);
+    return long ? d.toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit' })
+      : d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+  };
+  [0, 0.5, 1].forEach((f) => {
+    g.textAlign = f === 0 ? 'left' : f === 1 ? 'right' : 'center';
+    g.fillText(lab(t0 + (t1 - t0) * f), L + (w - L - R) * f, h - 5);
+  });
+  series.forEach((s) => {
+    g.strokeStyle = colors[s.color] || colors.accent; g.lineWidth = 2; g.setLineDash(s.dash || []); g.beginPath();
+    let pen = false, prev = null;
+    pts.forEach((p) => {
+      if (p[s.key] === null || p[s.key] === undefined) { pen = false; return; }
+      if (prev !== null && p.ts - prev > data.bucket * 3) pen = false;
+      const x = X(p.ts + data.bucket / 2), y = Y(p[s.key]);
+      if (pen) g.lineTo(x, y); else { g.moveTo(x, y); pen = true; }
+      prev = p.ts;
+    });
+    g.stroke(); g.setLineDash([]);
+  });
+}
+
+// ------------------------------------------------------------ ayarlar
+async function saveSettings() {
+  const hist = parseFloat($('#set-hist').value);
+  const iv = parseInt($('#set-iv').value, 10);
+  try {
+    const r = await api('/api/ayar', 'POST', { sensor: $('#set-sensor').value, hist, iv });
+    state.ayar = r.ayar;
+    toast('Kaydedildi. Cihaz birkaç saniyede uygular.');
+  } catch (e) { toast(e.message, true); }
+}
+
+async function applyCal(offset, gain, msg) {
+  try {
+    const r = await api('/api/ayar', 'POST', { offset, gain });
+    state.ayar = r.ayar;
+    fillSettings(true);
+    toast(msg || 'Kalibrasyon uygulandı');
+  } catch (e) { toast(e.message, true); }
+}
+
+function renderCalPoints() {
+  const ul = $('#cal-points');
+  ul.textContent = '';
+  calPoints.forEach((p, i) => {
+    const li = el('li');
+    li.appendChild(el('span', '', `Nokta ${i + 1}: ham ${p.raw.toFixed(2)} → referans ${p.ref.toFixed(2)} °C`));
+    ul.appendChild(li);
+  });
+}
+
+function calAdd() {
+  const ref = parseFloat($('#cal-ref').value.replace(',', '.'));
+  if (!Number.isFinite(ref)) return toast('Referans sıcaklığı gir', true);
+  if (!state || state.oda.raw === null) return toast('Sensörden ham değer gelmiyor', true);
+  if (calPoints.length >= 2) calPoints.shift();
+  calPoints.push({ raw: state.oda.raw, ref });
+  $('#cal-ref').value = '';
+  renderCalPoints();
+}
+
+function calApply1() {
+  if (!calPoints.length) return toast('Önce bir nokta kaydet', true);
+  const p = calPoints[calPoints.length - 1];
+  const gain = state.ayar.gain;
+  applyCal(Math.round((p.ref - p.raw * gain) * 1000) / 1000, gain, 'Offset uygulandı');
+}
+
+function calApply2() {
+  if (calPoints.length < 2) return toast('İki nokta kaydetmelisin', true);
+  const [a, b] = calPoints;
+  if (Math.abs(b.raw - a.raw) < 3) return toast('Noktalar en az 3 °C farklı olmalı', true);
+  const gain = (b.ref - a.ref) / (b.raw - a.raw);
+  if (gain < 0.5 || gain > 1.5) return toast('Hesaplanan eğim mantıksız (' + gain.toFixed(3) + '), ölçümleri kontrol et', true);
+  const offset = a.ref - a.raw * gain;
+  applyCal(Math.round(offset * 1000) / 1000, Math.round(gain * 10000) / 10000, 'İki nokta kalibrasyonu uygulandı');
+}
+
+// ------------------------------------------------------------ cihazlar
+async function loadDevices() {
+  try {
+    const r = await api('/api/devices');
+    devices = r.devices;
+    renderDevices();
+  } catch { /* poll baglanti hatasini gosteriyor */ }
+}
+
+function renderDevices() {
+  const box = $('#dev-list');
+  const ids = new Set(devices.map((d) => d.id));
+  for (const [id, c] of devCards) {
+    if (!ids.has(id)) { c.root.remove(); devCards.delete(id); }
+  }
+  $('#dev-empty').hidden = devices.length > 0;
+  devices.forEach((d, i) => {
+    let c = devCards.get(d.id);
+    if (!c) { c = buildDevCard(d); devCards.set(d.id, c); }
+    if (box.children[i] !== c.root) box.insertBefore(c.root, box.children[i] || null);
+    updateDevCard(c, d);
+  });
+}
+
+function curDev(id) { return devices.find((x) => x.id === id); }
+
+function buildDevCard(d) {
+  const root = el('div', 'card dev');
+  const head = el('div', 'row between');
+  const left = el('div');
+  const name = el('div', 'dev-name');
+  const sub = el('div', 'muted small');
+  left.append(name, sub);
+  const badge = el('span', 'badge');
+  head.append(left, badge);
+
+  const vals = el('div', 'dev-vals');
+  const sw = el('button', 'btn dev-sw');
+  const acts = el('div', 'actions dev-acts');
+  const bHist = el('button', 'mini', 'Grafik');
+  const bInfo = el('button', 'mini', 'Bağlantı bilgisi');
+  const bName = el('button', 'mini', 'Adı değiştir');
+  const bDel = el('button', 'mini del', 'Sil');
+  acts.append(bHist, bInfo, bName, bDel);
+  const canvas = document.createElement('canvas');
+  canvas.className = 'dev-chart';
+  canvas.hidden = true;
+  const info = el('pre', 'dev-info');
+  info.hidden = true;
+  const tm = el('div', 'dev-timer');
+  const tmInfo = el('span', 'tm-info');
+  tm.append(tmInfo);
+  [['30 dk', 30], ['1 sa', 60], ['2 sa', 120], ['4 sa', 240]].forEach(([label, min]) => {
+    const b = el('button', 'mini', label);
+    b.dataset.min = min;
+    b.onclick = async () => {
+      const cur = curDev(c.id);
+      const action = cur && cur.sw === 'ON' ? 'OFF' : 'ON';
+      try { await api(`/api/devices/${c.id}/zamanlayici`, 'POST', { minutes: min, action }); loadDevices(); toast(label + ' sonra ' + (action === 'OFF' ? 'kapanacak' : 'açılacak')); } catch (e) { toast(e.message, true); }
+    };
+    tm.append(b);
+  });
+  const tmCancel = el('button', 'mini del', 'İptal');
+  tmCancel.onclick = async () => { try { await api(`/api/devices/${c.id}/zamanlayici`, 'DELETE'); loadDevices(); } catch (e) { toast(e.message, true); } };
+  tm.append(tmCancel);
+  root.append(head, vals, sw, tm, acts, canvas, info);
+
+  const c = { id: d.id, root, name, sub, badge, vals, sw, tm, tmInfo, tmCancel, bHist, bInfo, bName, bDel, canvas, info, chartOpen: false, chartAt: 0 };
+  vals.hidden = !hasSensor(d.kind);
+  sw.hidden = !hasSwitch(d.kind);
+  tm.hidden = !hasSwitch(d.kind);
+  bHist.hidden = !hasSensor(d.kind);
+
+  sw.onclick = async () => {
+    const cur = curDev(c.id);
+    const cmd = cur && cur.sw === 'ON' ? 'OFF' : 'ON';
+    sw.disabled = true;
+    try {
+      await api(`/api/devices/${c.id}/komut`, 'POST', { payload: cmd });
+      setTimeout(loadDevices, 600);
+    } catch (e) { toast(e.message, true); }
+    setTimeout(() => { sw.disabled = false; }, 1200);
+  };
+  bHist.onclick = () => {
+    c.chartOpen = !c.chartOpen;
+    canvas.hidden = !c.chartOpen;
+    bHist.textContent = c.chartOpen ? 'Grafiği gizle' : 'Grafik';
+    if (c.chartOpen) refreshDevChart(c);
+  };
+  bInfo.onclick = async () => {
+    if (!info.hidden) { info.hidden = true; return; }
+    try {
+      const r = await api(`/api/devices/${c.id}/setup`);
+      info.textContent = setupText(r.setup);
+      info.hidden = false;
+    } catch (e) { toast(e.message, true); }
+  };
+  bName.onclick = async () => {
+    const cur = curDev(c.id);
+    const n = prompt('Yeni ad', cur ? cur.name : '');
+    if (!n || !n.trim()) return;
+    try { await api(`/api/devices/${c.id}`, 'PATCH', { name: n.trim() }); loadDevices(); } catch (e) { toast(e.message, true); }
+  };
+  bDel.onclick = async () => {
+    const cur = curDev(c.id);
+    if (!confirm((cur ? cur.name : 'Bu cihaz') + ' silinsin mi?')) return;
+    try { await api(`/api/devices/${c.id}`, 'DELETE'); toast('Cihaz silindi'); loadDevices(); } catch (e) { toast(e.message, true); }
+  };
+  return c;
+}
+
+function updateDevCard(c, d) {
+  if (hasSwitch(d.kind)) {
+    const t = d.timer;
+    if (t) {
+      const left = Math.max(0, Math.ceil((t.at - Date.now()) / 60000));
+      c.tmInfo.textContent = 'Zamanlayıcı: ' + (left <= 1 ? '1 dakikadan az' : fmtDur(left)) + ' sonra ' + (t.action === 'OFF' ? 'kapanacak' : 'açılacak');
+    } else {
+      c.tmInfo.textContent = 'Zamanlayıcı:';
+    }
+    c.tmCancel.hidden = !t;
+  }
+  c.name.textContent = d.name;
+  c.sub.textContent = KIND_LABEL[d.kind] + ' · ' + (d.driver === 'mqtt' ? 'Hazır cihaz' : 'Kendi cihazım');
+  c.badge.textContent = d.online ? 'çevrimiçi' : 'çevrimdışı';
+  c.badge.className = 'badge ' + (d.online ? 'ok' : 'bad');
+
+  const hasPower = d.p !== null || d.e !== null;
+  if (hasSensor(d.kind) || d.t !== null) {
+    c.vals.textContent = d.t !== null ? d.t.toFixed(1) + ' °C' : '--';
+    if (d.h !== null) c.vals.appendChild(el('small', '', 'Nem %' + Math.round(d.h)));
+    c.vals.classList.toggle('stale', !d.online);
+  } else if (!hasPower) c.vals.textContent = '';
+  if (hasPower) {
+    if (!(hasSensor(d.kind) || d.t !== null)) c.vals.textContent = '';
+    const parts = [];
+    if (d.p !== null) parts.push(Math.round(d.p) + ' W');
+    if (d.v !== null) parts.push(Math.round(d.v) + ' V');
+    if (d.i !== null) parts.push(d.i.toFixed(2).replace('.', ',') + ' A');
+    if (d.e !== null) parts.push('Toplam ' + d.e.toFixed(1).replace('.', ',') + ' kWh');
+    c.vals.appendChild(el('small', '', parts.join(' · ')));
+    c.vals.classList.toggle('stale', !d.online);
+  }
+  if (hasSwitch(d.kind)) {
+    c.sw.textContent = d.sw === 'ON' ? 'AÇIK' : d.sw === 'OFF' ? 'KAPALI' : 'DURUM BİLİNMİYOR · AÇ';
+    c.sw.classList.toggle('on', d.sw === 'ON');
+  }
+  const adm = isAdmin();
+  c.bInfo.hidden = !adm; c.bName.hidden = !adm; c.bDel.hidden = !adm;
+
+  if (c.chartOpen && Date.now() - c.chartAt > 60000) refreshDevChart(c);
+}
+
+async function refreshDevChart(c) {
+  c.chartAt = Date.now();
+  try {
+    const data = await api(`/api/devices/${c.id}/history?hours=24`);
+    const useT = data.points.some((p) => p.t !== null);
+    drawChartOn(c.canvas, data, 24, [{ key: useT ? 't' : 'h', color: 'accent' }], null);
+  } catch { /* yoksay */ }
+}
+
+function setupText(s) {
+  const L = [];
+  const host = s.mqtt_host || '(sunucu adresin)';
+  if (s.driver === 'native') {
+    L.push('Cihaz kodu (DEVICE_SLUG): ' + s.slug);
+    L.push('MQTT sunucusu: ' + host + '  (port ' + s.mqtt_port + ' TLS, yerel testte 1883)');
+    L.push('MQTT kullanıcı: ' + s.mqtt_user);
+    L.push('MQTT parola: sunucudaki device-credentials.txt içinde');
+    L.push('');
+    L.push('Bu bilgileri firmware/cihaz_unit/cihaz_unit.ino başındaki AYARLAR bölümüne yaz.');
+  } else {
+    L.push('Cihazın MQTT ayarlarına şunları gir:');
+    L.push('Sunucu: ' + host + '  Port: ' + s.mqtt_port + ' (TLS açık), yerel testte 1883');
+    L.push('Kullanıcı: ' + s.mqtt_user);
+    L.push('Parola: sunucudaki device-credentials.txt içinde');
+  }
+  L.push('');
+  L.push('Konular:');
+  Object.entries(s.topics).forEach(([k, v]) => { if (v) L.push('  ' + k + ': ' + v); });
+  return L.join('\n');
+}
+
+async function ensurePresets() {
+  if (presets.length) return;
+  const r = await api('/api/device-presets');
+  presets = r.presets;
+  kinds = r.kinds;
+  const k = $('#df-kind');
+  k.textContent = '';
+  kinds.forEach((x) => { const o = el('option', '', x.name); o.value = x.id; k.appendChild(o); });
+  const p = $('#df-preset');
+  p.textContent = '';
+  presets.forEach((x) => { const o = el('option', '', x.name); o.value = x.id; p.appendChild(o); });
+}
+
+function renderPresetFields() {
+  const P = presets.find((p) => p.id === $('#df-preset').value);
+  const box = $('#df-fields');
+  box.textContent = '';
+  if (!P) return;
+  P.fields.forEach((f) => {
+    const lab = el('label', '', f.label);
+    let inp;
+    if (f.type === 'select') {
+      inp = document.createElement('select');
+      f.options.forEach((o) => { const op = el('option', '', o.l); op.value = o.v; inp.appendChild(op); });
+      if (f.def) inp.value = f.def;
+    } else {
+      inp = document.createElement('input');
+      inp.type = 'text';
+      inp.placeholder = f.placeholder || f.def || '';
+      if (f.def) inp.value = f.def;
+      if (f.required) inp.required = true;
+    }
+    inp.dataset.key = f.key;
+    lab.appendChild(inp);
+    box.appendChild(lab);
+  });
+}
+
+function updateDriverUi() {
+  const mq = $('#df-driver').value === 'mqtt';
+  $('#df-mqtt').hidden = !mq;
+  $('#df-hint').textContent = mq
+    ? 'Cihazı kendi ayar sayfasından bu sunucuya MQTT ile bağlaman gerekir. Eklemeden sonra bağlantı bilgilerini göstereceğim.'
+    : 'Eklenince bir "cihaz kodu" verilir. Bu kodu cihaz yazılımına (cihaz_unit.ino) yazman yeter.';
+  if (mq) renderPresetFields();
+}
+
+async function openDevForm() {
+  try { await ensurePresets(); } catch (e) { return toast(e.message, true); }
+  $('#dev-form').reset();
+  $('#dev-new-info').hidden = true;
+  $('#dev-form').hidden = false;
+  updateDriverUi();
+  $('#df-name').focus();
+}
+
+function closeDevForm() { $('#dev-form').hidden = true; }
+
+async function addDevice(ev) {
+  ev.preventDefault();
+  const driver = $('#df-driver').value;
+  const body = { name: $('#df-name').value.trim(), kind: $('#df-kind').value, driver };
+  if (driver === 'mqtt') {
+    body.preset = $('#df-preset').value;
+    body.params = {};
+    $$('#df-fields input, #df-fields select').forEach((i) => { body.params[i.dataset.key] = i.value; });
+  }
+  try {
+    const r = await api('/api/devices', 'POST', body);
+    closeDevForm();
+    $('#dev-new-text').textContent = '"' + r.device.name + '" eklendi.\n\n' + setupText(r.setup);
+    $('#dev-new-info').hidden = false;
+    loadDevices();
+  } catch (e) { toast(e.message, true); }
+}
+
+// ------------------------------------------------------------ program
+function daysText(days) {
+  const k = days.join(',');
+  if (k === '1,2,3,4,5,6,7') return 'Her gün';
+  if (k === '1,2,3,4,5') return 'Hafta içi';
+  if (k === '6,7') return 'Hafta sonu';
+  return days.map((d) => DAY_NAMES[d - 1]).join(' ');
+}
+
+async function loadSchedules() {
+  try {
+    const r = await api('/api/schedules');
+    const ul = $('#sched-list');
+    ul.textContent = '';
+    if (!r.schedules.length) { ul.appendChild(el('li', 'empty', 'Henüz program yok')); return; }
+    r.schedules.forEach((s) => {
+      const li = el('li', 'sched' + (s.enabled ? '' : ' off'));
+      const left = el('div');
+      left.appendChild(el('div', 'sched-time', s.time));
+      const parts = [daysText(s.days)];
+      if (s.hedef !== null) parts.push(s.hedef.toFixed(1) + ' °C');
+      if (s.mode === 'off') parts.push('Termostat kapalı');
+      if (s.mode === 'auto') parts.push('Otomatik');
+      left.appendChild(el('div', 'sched-desc', parts.join(' · ')));
+      const act = el('div', 'actions');
+      const tg = el('button', 'mini', s.enabled ? 'Durdur' : 'Başlat');
+      tg.onclick = async () => { try { await api('/api/schedules/' + s.id, 'PATCH', { enabled: !s.enabled }); loadSchedules(); } catch (e) { toast(e.message, true); } };
+      const del = el('button', 'mini del', 'Sil');
+      del.onclick = async () => { if (!confirm('Bu program silinsin mi?')) return; try { await api('/api/schedules/' + s.id, 'DELETE'); loadSchedules(); } catch (e) { toast(e.message, true); } };
+      act.append(tg, del);
+      li.append(left, act);
+      ul.appendChild(li);
+    });
+  } catch (e) { toast(e.message, true); }
+}
+
+function buildDayPicker() {
+  const box = $('#day-pick');
+  box.textContent = '';
+  DAY_NAMES.forEach((n, i) => {
+    const d = el('div', 'day' + (i < 5 ? ' on' : ''), n);
+    d.dataset.day = String(i + 1);
+    d.onclick = () => d.classList.toggle('on');
+    box.appendChild(d);
+  });
+}
+
+async function addSchedule(ev) {
+  ev.preventDefault();
+  const days = $$('#day-pick .day.on').map((d) => Number(d.dataset.day));
+  const hedef = $('#s-hedef').value;
+  const body = { days, time: $('#s-time').value, hedef: hedef === '' ? null : parseFloat(hedef), mode: $('#s-mode').value || null };
+  try {
+    await api('/api/schedules', 'POST', body);
+    toast('Program eklendi');
+    loadSchedules();
+  } catch (e) { toast(e.message, true); }
+}
+
+// ------------------------------------------------------------ kullanicilar
+async function loadUsers() {
+  try {
+    const r = await api('/api/users');
+    const ul = $('#user-list');
+    ul.textContent = '';
+    r.users.forEach((u) => {
+      const li = el('li');
+      li.appendChild(el('span', '', u.email + (u.role === 'admin' ? ' (yönetici)' : '')));
+      if (u.id !== me.id) {
+        const del = el('button', 'mini del', 'Sil');
+        del.onclick = async () => { if (!confirm(u.email + ' silinsin mi?')) return; try { await api('/api/users/' + u.id, 'DELETE'); loadUsers(); } catch (e) { toast(e.message, true); } };
+        li.appendChild(del);
+      }
+      ul.appendChild(li);
+    });
+  } catch { /* yonetici degilse sessiz */ }
+}
+
+async function addUser(ev) {
+  ev.preventDefault();
+  try {
+    await api('/api/users', 'POST', { email: $('#u-email').value.trim(), password: $('#u-pass').value });
+    $('#u-email').value = ''; $('#u-pass').value = '';
+    toast('Kullanıcı eklendi');
+    loadUsers();
+  } catch (e) { toast(e.message, true); }
+}
+
+
+// ------------------------------------------------------------ sistem guncelleme (yonetici)
+let sysInfo = null;
+async function sysCheck(force, quiet) {
+  if (!isAdmin()) return;
+  const msg = $('#sys-msg');
+  try {
+    if (!quiet) msg.textContent = 'Denetleniyor...';
+    const r = await api('/api/system/update/check' + (force ? '?force=1' : ''));
+    sysInfo = r;
+    $('#sys-ver').textContent = 'v' + r.current;
+    const dot = document.querySelector('#tabs button[data-view="set"]');
+    if (dot) dot.classList.toggle('has-update', !!r.available);
+    $('#sys-apply').hidden = !(r.available && r.canApply);
+    const notes = $('#sys-notes');
+    notes.hidden = !(r.available && r.notes);
+    notes.textContent = r.notes || '';
+    if (r.available) msg.textContent = 'Yeni sürüm var: v' + r.latest + (r.canApply ? '' : ' (bu kurulumda panelden güncellenemez)');
+    else if (r.error) msg.textContent = r.error;
+    else msg.textContent = 'Sistem güncel.';
+  } catch (e) {
+    if (!quiet) msg.textContent = e.message;
+    try { const v = await api('/api/system/version'); $('#sys-ver').textContent = 'v' + v.version; } catch { /* sessiz */ }
+  }
+}
+
+async function sysApply() {
+  if (!sysInfo || !sysInfo.available) return;
+  if (!confirm('v' + sysInfo.current + ' -> v' + sysInfo.latest + ' güncellensin mi? Panel bir iki dakika yanıt vermeyebilir.')) return;
+  const msg = $('#sys-msg');
+  $('#sys-apply').disabled = true;
+  $('#sys-check').disabled = true;
+  try {
+    await api('/api/system/update/apply', 'POST', {});
+  } catch (e) {
+    msg.textContent = e.message; toast(e.message, true);
+    $('#sys-apply').disabled = false; $('#sys-check').disabled = false;
+    return;
+  }
+  msg.textContent = 'Güncelleme başladı, lütfen bekle...';
+  const target = sysInfo.latest;
+  const t0 = Date.now();
+  const tick = async () => {
+    let st = null;
+    try { st = await api('/api/system/update/status'); } catch { /* sunucu yeniden basliyor */ }
+    if (st) {
+      if (st.version === target && st.state === 'tamam') {
+        msg.textContent = 'Güncellendi (v' + target + '). Sayfa yenileniyor...';
+        setTimeout(() => location.reload(), 1200);
+        return;
+      }
+      if (st.state === 'geri-alindi' || st.state === 'hata') {
+        msg.textContent = (st.state === 'geri-alindi' ? 'Güncelleme başarısız, eski sürüme dönüldü: ' : 'Hata: ') + st.message;
+        toast('Güncelleme tamamlanamadı', true);
+        $('#sys-apply').disabled = false; $('#sys-check').disabled = false;
+        return;
+      }
+      if (st.message) msg.textContent = st.message + '...';
+    } else {
+      msg.textContent = 'Sunucu yeniden başlıyor, bekleniyor...';
+    }
+    if (Date.now() - t0 > 12 * 60 * 1000) { msg.textContent = 'Beklenenden uzun sürdü. Sayfayı yenile veya TX6\'da bash tx6/durum.sh çalıştır.'; $('#sys-check').disabled = false; return; }
+    setTimeout(tick, 3000);
+  };
+  setTimeout(tick, 4000);
+}
+
+// ------------------------------------------------------------ baslangic
+function bind() {
+  $('#login-form').addEventListener('submit', onLogin);
+  $('#sys-check').addEventListener('click', () => sysCheck(true, false));
+  $('#sys-apply').addEventListener('click', sysApply);
+  $$('#tabs button').forEach((b) => b.addEventListener('click', () => showView(b.dataset.view)));
+  $$('.steps button').forEach((b) => b.addEventListener('click', () => adjustHedef(parseFloat(b.dataset.d))));
+  $$('#seg-mode button').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
+  $$('#seg-range button').forEach((b) => b.addEventListener('click', () => {
+    histHours = parseInt(b.dataset.h, 10);
+    $$('#seg-range button').forEach((x) => x.classList.toggle('on', x === b));
+    loadHistory();
+  }));
+  $('#push-toggle').addEventListener('click', pushToggle);
+  $('#push-test').addEventListener('click', pushTest);
+  $('#away-start').addEventListener('click', startAway);
+  $('#away-stop').addEventListener('click', stopAway);
+  $$('#seg-stats button').forEach((b) => b.addEventListener('click', () => {
+    statsDays = parseInt(b.dataset.d, 10);
+    $$('#seg-stats button').forEach((x) => x.classList.toggle('on', x === b));
+    loadStats();
+  }));
+  $('#sched-form').addEventListener('submit', addSchedule);
+  $('#user-form').addEventListener('submit', addUser);
+  $('#set-save').addEventListener('click', saveSettings);
+  $('#cal-manual').addEventListener('click', () => {
+    const o = parseFloat($('#cal-offset').value), g = parseFloat($('#cal-gain').value);
+    if (!Number.isFinite(o) || !Number.isFinite(g)) return toast('Geçerli sayı gir', true);
+    applyCal(o, g);
+  });
+  $('#cal-clear').addEventListener('click', () => { calPoints = []; renderCalPoints(); applyCal(0, 1, 'Kalibrasyon sıfırlandı'); });
+  $('#cal-add').addEventListener('click', calAdd);
+  $('#cal-apply1').addEventListener('click', calApply1);
+  $('#cal-apply2').addEventListener('click', calApply2);
+  $('#logout').addEventListener('click', () => logout(false));
+
+  $('#dev-add-btn').addEventListener('click', openDevForm);
+  $('#df-cancel').addEventListener('click', closeDevForm);
+  $('#df-driver').addEventListener('change', updateDriverUi);
+  $('#df-preset').addEventListener('change', renderPresetFields);
+  $('#dev-form').addEventListener('submit', addDevice);
+  $('#dev-new-close').addEventListener('click', () => { $('#dev-new-info').hidden = true; });
+
+  window.addEventListener('resize', drawChart);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && me) poll(); });
+  buildDayPicker();
+}
+
+async function init() {
+  bind();
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('sw.js').catch(() => { /* yoksay */ });
+  }
+  if (token) {
+    try { await startApp(); return; } catch { /* token gecersiz olabilir */ }
+  }
+  showLogin();
+}
+
+init();
+})();

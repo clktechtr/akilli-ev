@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1220">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>Akıllı Ev</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- GİRİŞ -->
+<div id="login" class="screen" hidden>
+  <form id="login-form" class="card login-card" autocomplete="on">
+    <h1>Akıllı Ev</h1>
+    <p id="login-sub" class="muted">Hesabınla giriş yap</p>
+    <label>E-posta
+      <input type="email" id="l-email" autocomplete="username" required>
+    </label>
+    <label>Şifre
+      <input type="password" id="l-pass" autocomplete="current-password" minlength="8" required>
+    </label>
+    <button class="btn primary" id="l-btn" type="submit">Giriş yap</button>
+    <p class="error" id="l-err"></p>
+  </form>
+</div>
+
+<!-- UYGULAMA -->
+<div id="app" hidden>
+  <header>
+    <div id="home-name" class="title">Akıllı Ev</div>
+    <div id="conn" class="conn"></div>
+  </header>
+
+  <main>
+    <!-- ANA SAYFA -->
+    <section id="v-home" class="view">
+      <div id="alert-banner" class="card alert-card" hidden></div>
+      <div class="card hero">
+        <div class="hero-temp"><span id="temp">--.-</span><span class="unit">°C</span></div>
+        <div id="hum" class="muted"></div>
+        <div id="stale" class="stale" hidden>Veri güncel değil</div>
+        <div id="last-seen" class="muted small"></div>
+        <div class="badges">
+          <span id="b-oda" class="badge">Oda ünitesi</span>
+          <span id="b-batt" class="badge" hidden>Pil</span>
+          <span id="b-kombi" class="badge">Kombi</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row between">
+          <div class="label">Hedef sıcaklık</div>
+          <div id="seg-mode" class="seg">
+            <button data-mode="auto">Otomatik</button>
+            <button data-mode="off">Kapalı</button>
+          </div>
+        </div>
+        <div class="target"><span id="hedef">--.-</span><span class="unit">°C</span></div>
+        <div class="steps">
+          <button class="btn" data-d="-0.5">−0,5</button>
+          <button class="btn" data-d="-0.1">−0,1</button>
+          <button class="btn" data-d="0.1">+0,1</button>
+          <button class="btn" data-d="0.5">+0,5</button>
+        </div>
+      </div>
+
+      <div class="card" id="away-card">
+        <div class="row between">
+          <div class="label">Tatil modu</div>
+          <span id="away-state" class="muted small"></span>
+        </div>
+        <div id="away-off">
+          <div class="grid2">
+            <label>Süre
+              <select id="away-hours">
+                <option value="12">12 saat</option>
+                <option value="24">1 gün</option>
+                <option value="72" selected>3 gün</option>
+                <option value="168">7 gün</option>
+                <option value="336">14 gün</option>
+              </select>
+            </label>
+            <label>Tatil hedefi (°C)
+              <input type="number" id="away-hedef" step="0.5" min="5" max="25" value="12">
+            </label>
+          </div>
+          <button class="btn" id="away-start">Evden çıkıyorum</button>
+        </div>
+        <div id="away-on" hidden>
+          <button class="btn primary" id="away-stop">Eve döndüm (tatili bitir)</button>
+        </div>
+        <p class="muted small">Süre dolunca önceki hedef ve mod geri gelir. Tatilde haftalık program çalışmaz. Hedefi elle değiştirirsen tatil biter.</p>
+      </div>
+
+      <div class="card">
+        <div class="row between">
+          <div class="label">Geçmiş</div>
+          <div id="seg-range" class="seg">
+            <button data-h="6">6s</button>
+            <button data-h="24" class="on">24s</button>
+            <button data-h="72">3g</button>
+            <button data-h="168">7g</button>
+          </div>
+        </div>
+        <canvas id="chart" height="200"></canvas>
+        <div class="legend">
+          <span><i class="sw sw-temp"></i>Sıcaklık</span>
+          <span><i class="sw sw-hedef"></i>Hedef</span>
+          <span><i class="sw sw-kombi"></i>Kombi açık</span>
+        </div>
+      </div>
+
+      <div class="card" id="stats-card">
+        <div class="row between">
+          <div class="label">Isıtma süresi</div>
+          <div id="seg-stats" class="seg">
+            <button data-d="7" class="on">7 gün</button>
+            <button data-d="30">30 gün</button>
+          </div>
+        </div>
+        <div id="stats-total" class="muted small"></div>
+        <div id="stats-list" class="stats"></div>
+      </div>
+    </section>
+
+    <!-- CİHAZLAR -->
+    <section id="v-dev" class="view" hidden>
+      <div class="row between dev-top">
+        <div class="label">Cihazlar</div>
+        <button class="btn primary add-btn" id="dev-add-btn" hidden>+ Cihaz ekle</button>
+      </div>
+
+      <div id="dev-new-info" class="card" hidden>
+        <div class="label">Cihaz eklendi</div>
+        <pre id="dev-new-text" class="dev-info"></pre>
+        <button class="btn" id="dev-new-close">Tamam</button>
+      </div>
+
+      <form id="dev-form" class="card" hidden>
+        <div class="label">Yeni cihaz</div>
+        <label>Cihaz adı
+          <input type="text" id="df-name" maxlength="40" placeholder="Salon prizi" required>
+        </label>
+        <label>Cihaz tipi
+          <select id="df-driver">
+            <option value="native">Kendi yaptığım (ESP)</option>
+            <option value="mqtt">Hazır cihaz (MQTT: Tasmota, Shelly, özel)</option>
+          </select>
+        </label>
+        <label>Ne yapar?
+          <select id="df-kind"></select>
+        </label>
+        <div id="df-mqtt" hidden>
+          <label>Ürün şablonu
+            <select id="df-preset"></select>
+          </label>
+          <div id="df-fields"></div>
+        </div>
+        <p id="df-hint" class="muted small"></p>
+        <div class="row">
+          <button class="btn" type="button" id="df-cancel">Vazgeç</button>
+          <button class="btn primary" type="submit">Ekle</button>
+        </div>
+      </form>
+
+      <div id="dev-list" class="dev-list"></div>
+      <div id="dev-empty" class="card muted center" hidden>Henüz cihaz yok. "Cihaz ekle" ile başla.</div>
+    </section>
+
+    <!-- PROGRAM -->
+    <section id="v-prog" class="view" hidden>
+      <div class="card">
+        <div class="label">Haftalık program</div>
+        <ul id="sched-list" class="list"></ul>
+      </div>
+      <form id="sched-form" class="card">
+        <div class="label">Yeni program</div>
+        <div id="day-pick" class="days"></div>
+        <div class="grid2">
+          <label>Saat<input type="time" id="s-time" value="07:00" required></label>
+          <label>Hedef (°C)<input type="number" id="s-hedef" step="0.1" min="5" max="35" placeholder="22.0"></label>
+        </div>
+        <label>Termostat modu
+          <select id="s-mode">
+            <option value="">Değiştirme</option>
+            <option value="auto">Otomatik</option>
+            <option value="off">Kapalı</option>
+          </select>
+        </label>
+        <button class="btn primary" type="submit">Programı ekle</button>
+      </form>
+    </section>
+
+    <!-- AYARLAR -->
+    <section id="v-set" class="view" hidden>
+      <div class="card">
+        <div class="label">Sıcaklık sensörü</div>
+        <label>Aktif sensör
+          <select id="set-sensor">
+            <option value="ds18b20">DS18B20 (önerilen, 0,1 °C)</option>
+            <option value="aht10">AHT10 (sıcaklık + nem)</option>
+            <option value="dht11">DHT11 (1 °C hassasiyet)</option>
+          </select>
+        </label>
+        <label>Histerezis (°C)
+          <input type="number" id="set-hist" step="0.05" min="0.1" max="3">
+        </label>
+        <label>Pilli ünite ölçüm aralığı (saniye)
+          <input type="number" id="set-iv" step="10" min="30" max="900">
+        </label>
+        <p class="muted small">Aralık uzadıkça pil ömrü uzar (300 sn = 5 dk önerilir). Prizli ünitede etkisizdir. Ünite bir sonraki uyanışında uygular.</p>
+        <p class="muted small">Hedef 22,0 ve histerezis 0,3 ise kombi 21,7 altında açılır, 22,0 üstünde kapanır.</p>
+        <button class="btn primary" id="set-save">Kaydet</button>
+      </div>
+
+      <div class="card">
+        <div class="label">Kalibrasyon</div>
+        <p class="muted small">Sensörü referans bir termometrenin yanına koy ve ölçümün oturması için en az 10 dakika bekle. Ham değer son 30 saniyenin ortalamasıdır.</p>
+        <div class="kv"><span>Ham değer</span><b id="cal-raw">--</b></div>
+        <div class="kv"><span>Düzeltilmiş değer</span><b id="cal-cur">--</b></div>
+        <div class="grid2">
+          <label>Offset (°C)<input type="number" id="cal-offset" step="0.01"></label>
+          <label>Eğim (gain)<input type="number" id="cal-gain" step="0.0001"></label>
+        </div>
+        <div class="row">
+          <button class="btn" id="cal-manual">Elle uygula</button>
+          <button class="btn" id="cal-clear">Sıfırla</button>
+        </div>
+        <hr>
+        <div class="label small">Sihirbaz</div>
+        <label>Referans sıcaklık (°C)<input type="number" id="cal-ref" step="0.01" placeholder="örn. 22.40"></label>
+        <button class="btn" id="cal-add">Noktayı kaydet</button>
+        <ul id="cal-points" class="list"></ul>
+        <div class="row">
+          <button class="btn" id="cal-apply1">1 nokta (offset)</button>
+          <button class="btn primary" id="cal-apply2">2 nokta (offset + eğim)</button>
+        </div>
+        <p class="muted small">İki nokta için ölçümler birbirinden en az 3 °C farklı olmalı (örn. oda sıcaklığı ve ılık su).</p>
+      </div>
+
+      <div class="card" id="push-card">
+        <div class="label">Bildirimler</div>
+        <p id="push-status" class="muted small"></p>
+        <div class="row">
+          <button class="btn primary" id="push-toggle" type="button">Bu cihazda aç</button>
+          <button class="btn" id="push-test" type="button" hidden>Test gönder</button>
+        </div>
+        <div class="label small">Hangi durumlarda haber verilsin?</div>
+        <div id="alert-prefs" class="prefs"></div>
+        <p class="muted small">Uyarılar bildirim kapalı olsa da ana sayfanın üstünde görünür.</p>
+      </div>
+
+      <div class="card" id="users-card" hidden>
+        <div class="label">Kullanıcılar</div>
+        <ul id="user-list" class="list"></ul>
+        <form id="user-form">
+          <label>E-posta<input type="email" id="u-email" required></label>
+          <label>Şifre (en az 8)<input type="password" id="u-pass" minlength="8" required autocomplete="new-password"></label>
+          <button class="btn" type="submit">Kullanıcı ekle</button>
+        </form>
+      </div>
+
+      <div class="card" id="sys-card" hidden>
+        <div class="label">Sistem güncelleme</div>
+        <div class="kv"><span>Kurulu sürüm</span><b id="sys-ver">-</b></div>
+        <p id="sys-msg" class="muted small"></p>
+        <pre id="sys-notes" class="muted small" hidden style="white-space:pre-wrap"></pre>
+        <div class="row">
+          <button class="btn" id="sys-check" type="button">Denetle</button>
+          <button class="btn primary" id="sys-apply" type="button" hidden>Güncelle</button>
+        </div>
+        <p class="muted small">Güncelleme sırasında panel bir iki dakika yanıt vermeyebilir. Önce otomatik yedek alınır; yeni sürüm açılmazsa eski sürüme dönülür. Parolalar ve geçmiş kayıtlar korunur.</p>
+      </div>
+
+      <div class="card">
+        <div class="label">Hesap</div>
+        <div class="kv"><span>Giriş</span><b id="acc-email">-</b></div>
+        <div class="kv"><span>Sunucu</span><b id="acc-api" class="small">-</b></div>
+        <button class="btn danger" id="logout">Çıkış yap</button>
+      </div>
+    </section>
+  </main>
+
+  <nav id="tabs">
+    <button data-view="home" class="on"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Ana</button>
+    <button data-view="dev"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg>Cihazlar</button>
+    <button data-view="prog"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Program</button>
+    <button data-view="set"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>Ayarlar</button>
+  </nav>
+</div>
+
+<div id="toast" role="status"></div>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
