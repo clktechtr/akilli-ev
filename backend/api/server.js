@@ -35,6 +35,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const webpush = require('web-push');
 const updater = require('./updater');
+const firmware = require('./firmware');
 
 // ---------------------------------------------------------------- ayarlar
 const PORT = parseInt(process.env.PORT || '3000', 10);
@@ -1319,6 +1320,7 @@ app.post('/api/alerts', auth, wrap((req, res) => {
 }));
 
 updater.register(app, { auth, adminOnly, wrap });
+firmware.register(app, { auth, adminOnly, wrap, httpErr, st, homeOf, pub });
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'Bulunamadı' }));
 

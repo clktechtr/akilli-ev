@@ -40,20 +40,20 @@
 #include <Adafruit_AHTX0.h>
 #include <DHT.h>
 
-// ================== AYARLAR (BURAYI DEGISTIR) ==================
-#define WIFI_SSID        "WIFI_ADI"
-#define WIFI_PASS        "WIFI_SIFRE"
+// ================== AYARLAR ==================
+// Wi-Fi / sunucu / parola burada YOK: cihazin kurulum sayfasindan girilir.
+//   Ilk acilista cihaz "AkilliEv-ODA-xxxx" Wi-Fi agini acar (sifre akilliev1): telefonla baglan, acilan sayfaya yaz.
+//   Panelden yazilim guncelleme: Ayarlar > Cihaz yazilimi.
+// (Kodla sabitlemek istersen DEFAULT_WIFI_SSID, DEFAULT_WIFI_PASS, DEFAULT_MQTT_HOST, DEFAULT_MQTT_PASS, DEFAULT_OTA_PASS tanimla;
+//  ilk acilista hafizaya yazilir. Paylasilan .bin'de BOS birak.)
+#define AO_FW_VERSION    "2.0.0"
+#define AO_TYPE          "oda"
+#define AO_DEFAULT_ID    "oda1"
+#define AO_DEFAULT_USER  "oda"
 
-#define MQTT_HOST        "evim.duckdns.org"   // yerel testte bilgisayarinin IP'si (ornek 192.168.1.50)
-#define USE_TLS          false                // sunucuda TLS kurunca true yap
+#define USE_TLS          false                // yalniz bulut (internet) uzerinden dogrudan baglanti icin; ev ici TX6 icin false
 #define TLS_VERIFY       false                // true: sunucu sertifikasi dogrulanir (ca_isrg.h ayni klasorde, saat NTP'den alinir)
-#define OTA_ENABLED      true                 // kablosuz guncelleme: Arduino IDE > Arac > Port > "ag cihazlari"
-#define OTA_PASS         "degistir_ota_sifre" // kablosuz guncelleme parolasi, MUTLAKA degistir
-#define MQTT_PORT        1883                 // TLS: 8883
-#define MQTT_USER        "oda"
-#define MQTT_PASS        "oda_sifre"
-#define DEVICE_ID        "oda1"
-#define EV_ID            "ev1"
+#define OTA_ENABLED      true                 // Arduino IDE ile kablosuz yukleme (kurulum sayfasindaki OTA parolasi doluysa)
 
 // ---- Pinler (GPIO numarasi). Adaptor kartinda D-pin etiketleri farkli olabilir! ----
 //   NodeMCU/Wemos etiketleri: D1=GPIO5, D2=GPIO4, D5=GPIO14, D6=GPIO12, D7=GPIO13, D4=GPIO2
@@ -91,6 +91,8 @@ struct Btn {
   unsigned long lastRepeat;
 };
 
+#include "akilli_ortak.h"
+
 #if OTA_ENABLED
   #include <ArduinoOTA.h>
 #endif
@@ -111,10 +113,10 @@ static void otaSafeState();
 #if OTA_ENABLED
 static bool otaStarted = false;
 static void otaLoop() {
-  if (WiFi.status() != WL_CONNECTED) return;
+  if (WiFi.status() != WL_CONNECTED || !cfg.otaPass[0]) return;
   if (!otaStarted) {
-    ArduinoOTA.setHostname(DEVICE_ID);
-    ArduinoOTA.setPassword(OTA_PASS);
+    ArduinoOTA.setHostname(cfg.devId);
+    ArduinoOTA.setPassword(cfg.otaPass);
     ArduinoOTA.onStart([]() { otaSafeState(); });
     ArduinoOTA.begin();
     otaStarted = true;
@@ -125,12 +127,19 @@ static void otaLoop() {
 static void otaLoop() {}
 #endif
 
-#define T_SIC      EV_ID "/oda/sicaklik"
-#define T_HEDEF    EV_ID "/oda/hedef"
-#define T_AYAR     EV_ID "/oda/ayar"
-#define T_ONLINE   EV_ID "/oda/online"
-#define T_KDURUM   EV_ID "/kombi/durum"
-#define T_KONLINE  EV_ID "/kombi/online"
+static char T_SIC[40], T_HEDEF[40], T_AYAR[40], T_ONLINE[40], T_KDURUM[40], T_KONLINE[40], T_FW[40], T_FWDURUM[40];
+static void buildTopics() {
+  aoTopic(T_SIC, sizeof(T_SIC), "oda/sicaklik");
+  aoTopic(T_HEDEF, sizeof(T_HEDEF), "oda/hedef");
+  aoTopic(T_AYAR, sizeof(T_AYAR), "oda/ayar");
+  aoTopic(T_ONLINE, sizeof(T_ONLINE), "oda/online");
+  aoTopic(T_KDURUM, sizeof(T_KDURUM), "kombi/durum");
+  aoTopic(T_KONLINE, sizeof(T_KONLINE), "kombi/online");
+  aoTopic(T_FW, sizeof(T_FW), "oda/fw");
+  aoTopic(T_FWDURUM, sizeof(T_FWDURUM), "oda/fwdurum");
+}
+static char fwPending[224];
+static bool fwPendingSet = false;
 
 #if USE_TLS
   WiFiClientSecure net;
@@ -366,7 +375,11 @@ void onMessage(char* topic, byte* payload, unsigned int len) {
   msg.reserve(len + 1);
   for (unsigned int i = 0; i < len; i++) msg += (char)payload[i];
 
-  if (t == T_HEDEF) {
+  if (t == T_FW) {                      // guncelleme komutu: callback icinde degil, dongude calistirilir
+    strncpy(fwPending, msg.c_str(), sizeof(fwPending) - 1);
+    fwPending[sizeof(fwPending) - 1] = 0;
+    fwPendingSet = true;
+  } else if (t == T_HEDEF) {
     float v = msg.toFloat();
     if (!btnPending && v >= TARGET_MIN && v <= TARGET_MAX && fabsf(v - ayar.hedef) > 0.001f) {
       ayar.hedef = roundf(v * 10.0f) / 10.0f;
@@ -390,24 +403,24 @@ void connectWifi() {
   unsigned long now = millis();
   if (lastWifiTry != 0 && now - lastWifiTry < 10000UL) return;
   lastWifiTry = now;
-  WiFi.mode(WIFI_STA);
-  WiFi.begin(WIFI_SSID, WIFI_PASS);
+  aoWifiBegin();
 }
 
 void connectMqtt() {
-  if (WiFi.status() != WL_CONNECTED || mqtt.connected()) return;
+  if (WiFi.status() != WL_CONNECTED || mqtt.connected() || !aoConfigured()) return;
   unsigned long now = millis();
   if (lastMqttTry != 0 && now - lastMqttTry < 5000UL) return;
   lastMqttTry = now;
 #if USE_TLS && TLS_VERIFY
   if (!tlsPrepare()) return;
 #endif
-  if (mqtt.connect(DEVICE_ID, MQTT_USER, MQTT_PASS, T_ONLINE, 0, true, "offline")) {
+  if (mqtt.connect(cfg.devId, cfg.user, cfg.mpass, T_ONLINE, 0, true, "offline")) {
     mqtt.publish(T_ONLINE, "online", true);
     mqtt.subscribe(T_HEDEF);
     mqtt.subscribe(T_AYAR);
     mqtt.subscribe(T_KDURUM);
     mqtt.subscribe(T_KONLINE);
+    mqtt.subscribe(T_FW);
     Serial.println(F("MQTT baglandi"));
   }
 }
@@ -428,7 +441,7 @@ void publishLoop() {
   // Sensor sorunluysa "err" gonderilir, kombi bunu olcum saymaz ve bayatlama suresi sonunda kapanir.
   if (now - lastPubMs >= PUBLISH_MS) {
     lastPubMs = now;
-    char buf[170];
+    char buf[200];
     int n;
     if (tempFresh()) {
       n = snprintf(buf, sizeof(buf), "{\"t\":%.2f,\"raw\":%.2f", calT, rawAvg);
@@ -436,8 +449,8 @@ void publishLoop() {
     } else {
       n = snprintf(buf, sizeof(buf), "{\"err\":\"sensor\"");
     }
-    snprintf(buf + n, sizeof(buf) - n, ",\"s\":\"%s\",\"iv\":%lu,\"rssi\":%d}",
-             ayar.sensor.c_str(), PUBLISH_MS / 1000UL, (int)WiFi.RSSI());
+    snprintf(buf + n, sizeof(buf) - n, ",\"s\":\"%s\",\"iv\":%lu,\"rssi\":%d,\"fw\":\"%s\"}",
+             ayar.sensor.c_str(), PUBLISH_MS / 1000UL, (int)WiFi.RSSI(), AO_FW_VERSION);
     mqtt.publish(T_SIC, buf);
   }
 }
@@ -446,6 +459,17 @@ void publishLoop() {
 void drawDisplay() {
   char line[28];
   u8g2.clearBuffer();
+
+  if (aoPortalOn()) {                    // kurulum agi acik: ekranda talimat goster
+    u8g2.setFont(u8g2_font_6x10_tf);
+    u8g2.drawStr(0, 10, aoConfigured() ? "WIFI SORUNU - KURULUM" : "KURULUM MODU");
+    u8g2.drawStr(0, 24, "Telefonda Wi-Fi'a baglan:");
+    u8g2.drawStr(0, 36, aoApNameStr());
+    u8g2.drawStr(0, 48, "Sifre: " AO_AP_PASS);
+    u8g2.drawStr(0, 60, "Sonra 192.168.4.1");
+    u8g2.sendBuffer();
+    return;
+  }
 
   // ust satir: nem (veya sensor adi) ve baglanti
   u8g2.setFont(u8g2_font_6x10_tf);
@@ -528,7 +552,10 @@ void setup() {
 #endif
   net.setBufferSizes(512, 512);
 #endif
-  mqtt.setServer(MQTT_HOST, MQTT_PORT);
+  aoBegin();                              // ayarlari hafizadan oku (yoksa kurulum agini ac)
+  buildTopics();
+  Serial.printf("Oda v%s  kod=%s  sunucu=%s:%d  kurulum=%s\n", AO_FW_VERSION, cfg.devId, cfg.host, cfg.port, aoConfigured() ? "tamam" : "YOK (kurulum agi acik)");
+  mqtt.setServer(cfg.host, cfg.port);
   mqtt.setCallback(onMessage);
   mqtt.setBufferSize(512);
   mqtt.setKeepAlive(30);
@@ -538,9 +565,14 @@ void setup() {
 
 void loop() {
   connectWifi();
+  aoLoop(WiFi.status() == WL_CONNECTED);
   otaLoop();
   connectMqtt();
   if (mqtt.connected()) mqtt.loop();
+  if (fwPendingSet) {                     // sunucudan yazilim guncelleme komutu
+    fwPendingSet = false;
+    if (mqtt.connected()) aoFwCommand(mqtt, T_FWDURUM, fwPending, otaSafeState);
+  }
 
   handleBtn(btnUp, +1);
   handleBtn(btnDown, -1);

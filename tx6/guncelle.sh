@@ -9,6 +9,7 @@
 set -u
 
 FORCE=0; PKG=""; DIR=""
+SELF="$(cd "$(dirname "$0")" 2>/dev/null && pwd)/$(basename "$0")"
 while [ $# -gt 0 ]; do
   case "$1" in
     --force) FORCE=1 ;;
@@ -37,7 +38,7 @@ if ! mkdir "$LOCK" 2>/dev/null; then
   if [ -n "$(find "$LOCK" -maxdepth 0 -mmin +15 2>/dev/null)" ]; then rm -rf "$LOCK"; mkdir "$LOCK" 2>/dev/null || exit 1
   else echo "Baska bir guncelleme suruyor."; exit 1; fi
 fi
-cleanup() { rm -rf "$TMP"; rmdir "$LOCK" 2>/dev/null; }
+cleanup() { rm -rf "$TMP"; rmdir "$LOCK" 2>/dev/null; [ -n "${AKILLI_REEXEC:-}" ] && rm -f "$DIR/logs/guncelle-yeni.sh" "$DIR/logs/paket.bin"; }
 trap cleanup EXIT
 fail() { durum hata "$1"; exit 1; }
 
@@ -89,6 +90,14 @@ echo "$NEW_V" | grep -Eq '^[0-9]+(\.[0-9]+){0,3}$' || fail "Paketteki surum numa
 HIGHEST="$(printf '%s\n%s\n' "$OLD_V" "$NEW_V" | sort -V | tail -1)"
 if [ "$OLD_V" = "$NEW_V" ] && [ "$FORCE" = 0 ]; then durum guncel "Zaten guncel (v$OLD_V)"; exit 0; fi
 if [ "$HIGHEST" != "$NEW_V" ] && [ "$FORCE" = 0 ]; then fail "Paket (v$NEW_V) kurulu surumden (v$OLD_V) eski; --force ile zorla"; fi
+
+# Paketteki betik, calisan (eski) betikten farkliysa: yeni betikle yeniden baslat. Boylece betige eklenen yeni adimlar
+# (ornegin yeni yetki/dosya adimlari) ilk geciste de calisir.
+if [ -z "${AKILLI_REEXEC:-}" ] && [ -f "$NEW/tx6/guncelle.sh" ] && [ "$(md5sum < "$NEW/tx6/guncelle.sh")" != "$(md5sum < "$SELF" 2>/dev/null)" ]; then
+  cp "$NEW/tx6/guncelle.sh" "$DIR/logs/guncelle-yeni.sh" && cp "$PKG" "$DIR/logs/paket.bin" || fail "Yeni betik hazirlanamadi"
+  rm -rf "$TMP"; rmdir "$LOCK" 2>/dev/null; trap - EXIT
+  AKILLI_REEXEC=1 exec bash "$DIR/logs/guncelle-yeni.sh" --dizin "$DIR" $([ "$FORCE" = 1 ] && echo --force) "$DIR/logs/paket.bin"
+fi
 
 # ------------------------------------------------------------ 2) dosya listesi (SADECE kod; veri/parola yok)
 copy_file() { # kaynak hedef  (once gecici dosyaya, sonra mv: calisan betik bozulmaz)
@@ -170,6 +179,12 @@ apply_from "$NEW" || geri_al "dosyalar kopyalanamadi"
 if [ "$PKG_CHANGED" = 1 ]; then
   durum uyguluyor "Bagimliliklar kuruluyor (birkac dakika surebilir)"
   npm_install || geri_al "npm install basarisiz"
+fi
+
+# Mosquitto yetki dosyasi (yeni konular eklenmis olabilir): yeniden uret ve Mosquitto'ya "yeniden oku" de (baglantilar kopmaz)
+if [ -f "$DIR/backend/make-acl.sh" ] && [ -n "${HOME_PREFIX:-}" ]; then
+  ( cd "$DIR/backend" && bash make-acl.sh "$HOME_PREFIX" >>"$LOG" 2>&1 ) || echo "UYARI: ACL yenilenemedi" >>"$LOG"
+  pkill -HUP -f "mosquitto -c $DIR/backend/mosquitto/mosquitto.termux.conf" 2>/dev/null || true
 fi
 
 durum yeniden-basliyor "Sunucu yeniden baslatiliyor"

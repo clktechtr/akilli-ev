@@ -6,7 +6,12 @@
   calisir ve oda unitesi uyurken bile kombi dogru karar verir.
 
   Kutuphaneler (Arduino Library Manager): "PubSubClient" (Nick O'Leary)
-  Kart: Generic ESP8266 Module (ESP-01 icin Flash Size 1MB)
+  Kart: Generic ESP8266 Module.  ESP-01 icin Flash Size: "1MB (FS:64KB OTA:~470KB)"  (ayar hafizasi icin FS gerekli!)
+
+  YAPILANDIRMA (v2.0): Wi-Fi ve sunucu ayarlari artik kodun icinde DEGIL, cihazin hafizasinda.
+    Ilk acilista cihaz "AkilliEv-KOMBI-xxxx" Wi-Fi agini acar (sifre akilliev1): telefonla baglan, acilan sayfaya
+    Wi-Fi ve sunucu bilgilerini yaz. Kodu hic degistirmeden derlenmis .bin ayni sekilde kullanilabilir.
+    Panelden yazilim guncelleme: Ayarlar > Cihaz yazilimi.
   Not: Arduino IDE'de dosyayi "kombi_unit" klasoru icine koy (klasor adi = dosya adi).
 
   MQTT konulari (ev1 = EV_ID):
@@ -15,7 +20,9 @@
     ev1/oda/ayar      <- {"hist":0.3,"mode":"auto"...} (retained)
     ev1/kombi/durum   -> "ON" / "OFF"  (rolenin gercek durumu, retained)
     ev1/kombi/online  -> "online" / "offline" (LWT)
-    ev1/kombi/bilgi   -> {"rssi":..,"uptime":..,"fresh":1} (60 sn'de bir)
+    ev1/kombi/bilgi   -> {"rssi":..,"uptime":..,"fresh":1,"fw":"2.0.0"} (60 sn'de bir)
+    ev1/kombi/fw      <- {"url":"http://SUNUCU/fw/kombi_unit.bin"}   yazilim guncelleme komutu
+    ev1/kombi/fwdurum -> "indiriyor" / "tamam..." / "hata: ..."
 
   Karar (histerezis): hedef 22.0, hist 0.3 ise
     sicaklik <= 21.7 -> role ACIK,   sicaklik >= 22.0 -> role KAPALI,  arada onceki durum korunur.
@@ -35,21 +42,18 @@
 #include <stdlib.h>
 #include <string.h>
 
-// ================== AYARLAR (BURAYI DEGISTIR) ==================
-#define WIFI_SSID        "WIFI_ADI"
-#define WIFI_PASS        "WIFI_SIFRE"
+// ================== AYARLAR ==================
+// Wi-Fi / sunucu / parola burada YOK: cihazin kurulum sayfasindan girilir (yukaridaki aciklama).
+// (Kendi cihazini kodla sabitlemek istersen: #define DEFAULT_WIFI_SSID "..", DEFAULT_WIFI_PASS, DEFAULT_MQTT_HOST,
+//  DEFAULT_MQTT_PASS, DEFAULT_OTA_PASS satirlarini buraya ekle. Ilk acilista hafizaya yazilir. Paylasilan .bin'de BOS birak.)
+#define AO_FW_VERSION    "2.0.0"
+#define AO_TYPE          "kombi"
+#define AO_DEFAULT_ID    "kombi1"
+#define AO_DEFAULT_USER  "kombi"
 
-#define MQTT_HOST        "evim.duckdns.org"   // sunucu adresi (simdilik test icin yerel broker IP'si de olur)
-#define USE_TLS          false                // sunucuda TLS kurunca true yap
+#define USE_TLS          false                // yalniz bulut (internet) uzerinden dogrudan baglanti icin; ev ici TX6 icin false
 #define TLS_VERIFY       false                // true: sunucu sertifikasi dogrulanir (ca_isrg.h ayni klasorde, saat NTP'den alinir)
-#define OTA_ENABLED      true                 // kablosuz guncelleme: Arduino IDE > Arac > Port > "ag cihazlari"
-#define OTA_PASS         "degistir_ota_sifre" // kablosuz guncelleme parolasi, MUTLAKA degistir
-#define MQTT_PORT        1883                 // TLS: 8883
-#define MQTT_USER        "kombi"
-#define MQTT_PASS        "kombi_sifre"
-#define DEVICE_ID        "kombi1"
-
-#define EV_ID            "ev1"                // konu on eki
+#define OTA_ENABLED      true                 // Arduino IDE ile kablosuz yukleme (kurulum sayfasindaki OTA parolasi doluysa)
 
 // ---- Pin ayari ----
 #define RELAY_PIN        2                    // ESP-01: GPIO2. Baska kartta degistir
@@ -81,6 +85,8 @@ struct ThermoInput {
 };
 // THERMO-TYPES-END
 
+#include "akilli_ortak.h"
+
 #if SERIAL_DEBUG
   #define DBG(...) Serial.printf(__VA_ARGS__)
 #else
@@ -107,10 +113,10 @@ static void otaSafeState();
 #if OTA_ENABLED
 static bool otaStarted = false;
 static void otaLoop() {
-  if (WiFi.status() != WL_CONNECTED) return;
+  if (WiFi.status() != WL_CONNECTED || !cfg.otaPass[0]) return;
   if (!otaStarted) {
-    ArduinoOTA.setHostname(DEVICE_ID);
-    ArduinoOTA.setPassword(OTA_PASS);
+    ArduinoOTA.setHostname(cfg.devId);
+    ArduinoOTA.setPassword(cfg.otaPass);
     ArduinoOTA.onStart([]() { otaSafeState(); });
     ArduinoOTA.begin();
     otaStarted = true;
@@ -121,12 +127,17 @@ static void otaLoop() {
 static void otaLoop() {}
 #endif
 
-#define T_SIC     EV_ID "/oda/sicaklik"
-#define T_HEDEF   EV_ID "/oda/hedef"
-#define T_AYAR    EV_ID "/oda/ayar"
-#define T_DURUM   EV_ID "/kombi/durum"
-#define T_ONLINE  EV_ID "/kombi/online"
-#define T_BILGI   EV_ID "/kombi/bilgi"
+static char T_SIC[40], T_HEDEF[40], T_AYAR[40], T_DURUM[40], T_ONLINE[40], T_BILGI[40], T_FW[40], T_FWDURUM[40];
+static void buildTopics() {
+  aoTopic(T_SIC, sizeof(T_SIC), "oda/sicaklik");
+  aoTopic(T_HEDEF, sizeof(T_HEDEF), "oda/hedef");
+  aoTopic(T_AYAR, sizeof(T_AYAR), "oda/ayar");
+  aoTopic(T_DURUM, sizeof(T_DURUM), "kombi/durum");
+  aoTopic(T_ONLINE, sizeof(T_ONLINE), "kombi/online");
+  aoTopic(T_BILGI, sizeof(T_BILGI), "kombi/bilgi");
+  aoTopic(T_FW, sizeof(T_FW), "kombi/fw");
+  aoTopic(T_FWDURUM, sizeof(T_FWDURUM), "kombi/fwdurum");
+}
 
 // ---------------------------------------------------------------- fonksiyon bildirimleri
 static void writeRelay(bool on);
@@ -207,9 +218,9 @@ static void publishState() {
 
 static void publishInfo() {
   if (!mqtt.connected()) return;
-  char buf[96];
-  snprintf(buf, sizeof(buf), "{\"rssi\":%d,\"uptime\":%lu,\"fresh\":%d}",
-           (int)WiFi.RSSI(), millis() / 1000UL, lastFresh ? 1 : 0);
+  char buf[128];
+  snprintf(buf, sizeof(buf), "{\"rssi\":%d,\"uptime\":%lu,\"fresh\":%d,\"fw\":\"%s\"}",
+           (int)WiFi.RSSI(), millis() / 1000UL, lastFresh ? 1 : 0, AO_FW_VERSION);
   mqtt.publish(T_BILGI, buf);
 }
 
@@ -229,14 +240,20 @@ static bool jsonNum(const char* s, const char* key, float& out) {
   return true;
 }
 
+static char fwPending[224];
+static bool fwPendingSet = false;
 static void onMessage(char* topic, byte* payload, unsigned int len) {
-  char buf[200];
+  char buf[224];
   if (len == 0 || len >= sizeof(buf)) return;
   memcpy(buf, payload, len);
   buf[len] = 0;
   DBG("MQTT mesaj: %s = %s\n", topic, buf);
 
-  if (strcmp(topic, T_SIC) == 0) {
+  if (strcmp(topic, T_FW) == 0) {              // guncelleme komutu: callback icinde degil, dongude calistirilir
+    strncpy(fwPending, buf, sizeof(fwPending) - 1);
+    fwPending[sizeof(fwPending) - 1] = 0;
+    fwPendingSet = true;
+  } else if (strcmp(topic, T_SIC) == 0) {
     float iv;
     if (jsonNum(buf, "iv", iv) && iv >= 5 && iv <= 3600) ivSec = (unsigned int)iv;
     float t;
@@ -267,26 +284,28 @@ static void connectWifi() {
   unsigned long now = millis();
   if (lastWifiTry != 0 && now - lastWifiTry < 10000UL) return;
   lastWifiTry = now;
-  DBG("Wi-Fi'ye baglaniliyor: %s\n", WIFI_SSID);
-  WiFi.mode(WIFI_STA);
-  WiFi.begin(WIFI_SSID, WIFI_PASS);
+  if (!cfg.ssid[0]) return;                     // kurulum yapilmadi: kurulum agi acik
+  DBG("Wi-Fi'ye baglaniliyor: %s\n", cfg.ssid);
+  aoWifiBegin();
 }
 
 static void connectMqtt() {
-  if (WiFi.status() != WL_CONNECTED || mqtt.connected()) return;
+  if (WiFi.status() != WL_CONNECTED || mqtt.connected() || !aoConfigured()) return;
   unsigned long now = millis();
   if (lastMqttTry != 0 && now - lastMqttTry < 5000UL) return;
   lastMqttTry = now;
 #if USE_TLS && TLS_VERIFY
   if (!tlsPrepare()) return;
 #endif
-  if (mqtt.connect(DEVICE_ID, MQTT_USER, MQTT_PASS, T_ONLINE, 0, true, "offline")) {
-    DBG("MQTT baglandi (%s:%d)\n", MQTT_HOST, MQTT_PORT);
+  if (mqtt.connect(cfg.devId, cfg.user, cfg.mpass, T_ONLINE, 0, true, "offline")) {
+    DBG("MQTT baglandi (%s:%d)\n", cfg.host, cfg.port);
     mqtt.publish(T_ONLINE, "online", true);
     mqtt.subscribe(T_SIC);
     mqtt.subscribe(T_HEDEF);
     mqtt.subscribe(T_AYAR);
+    mqtt.subscribe(T_FW);
     publishState();
+    publishInfo();
   } else {
     // kod: -2 sunucuya ulasilamadi (adres/port/guvenlik duvari), -4 zaman asimi, 4 kullanici/parola yanlis, 5 yetkisiz
     DBG("MQTT baglanamadi, kod=%d\n", mqtt.state());
@@ -313,7 +332,10 @@ void setup() {
   net.setInsecure();   // yalnizca test icin: sertifika dogrulanmaz (TLS_VERIFY true yap)
 #endif
 #endif
-  mqtt.setServer(MQTT_HOST, MQTT_PORT);
+  aoBegin();                                    // ayarlari hafizadan oku (yoksa kurulum agini ac)
+  buildTopics();
+  DBG("Kombi v%s  kod=%s  sunucu=%s:%d  kurulum=%s\n", AO_FW_VERSION, cfg.devId, cfg.host, cfg.port, aoConfigured() ? "tamam" : "YOK (kurulum agi acik)");
+  mqtt.setServer(cfg.host, cfg.port);
   mqtt.setCallback(onMessage);
   mqtt.setKeepAlive(30);
   mqtt.setBufferSize(384);
@@ -322,9 +344,14 @@ void setup() {
 
 void loop() {
   connectWifi();
+  aoLoop(WiFi.status() == WL_CONNECTED);
   otaLoop();
   connectMqtt();
   if (mqtt.connected()) mqtt.loop();
+  if (fwPendingSet) {                          // sunucudan yazilim guncelleme komutu (once role kapanir)
+    fwPendingSet = false;
+    if (mqtt.connected()) aoFwCommand(mqtt, T_FWDURUM, fwPending, otaSafeState);
+  }
 
   unsigned long now = millis();
 

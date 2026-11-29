@@ -16,6 +16,7 @@ Oda ünitesi (ESP-12, prizli veya pilli) sıcaklığı ölçüp sunucuya yollar;
 | `SORUN-GIDERME.md` | Belirtiye göre hata çözümleri (derleme, yükleme, sunucu, panel, MQTT, sensör, röle, Sonoff, pil, bildirim) |
 | `SOZLUK.md` | Teknik terimlerin sade açıklaması |
 | `TX6.md` | Evdeki Android TV box'ı (Tanix TX6) sunucu yapma: Docker'siz, Termux ile, internetsiz de çalışır; bölüm 14: panelden güncelleme |
+| `FIRMWARE.md` | Cihaz yazılımı v2.0: kurulum sayfası (Wi-Fi/sunucu cihazın hafızasında), ilk yükleme, panelden yazılım güncelleme |
 | `CHANGELOG.md` | Sürümlerde neler değişti (panelde güncelleme kartında da görünür) |
 | `SONOFF.md` | Sonoff ve benzeri Çin ürünlerini ekleme (kendi firmware'imiz veya Tasmota + köprü) |
 | `home-bridge/` | Evde çalışan MQTT köprüsü (Tasmota gibi TLS bilmeyen cihazlar için) |
@@ -84,7 +85,7 @@ npx serve -l 8080 .          # veya: python3 -m http.server 8080
    - Oda ünitesi: PubSubClient, **ArduinoJson (7.x)**, **U8g2**, **OneWire**, **DallasTemperature**, **Adafruit AHTX0** (bağımlılıkları da kur diyince gelir), **DHT sensor library** (Adafruit)
    - Genel cihaz (`cihaz_unit`): PubSubClient + yalnızca seçtiğin sensörün kütüphanesi (DS18B20: OneWire + DallasTemperature, DHT: DHT sensor library, AHT10: Adafruit AHTX0)
 3. Her `.ino` dosyası kendi adındaki klasörde durmalı (zaten öyle: `oda_unit/oda_unit.ino`, `kombi_unit/kombi_unit.ino`).
-4. Dosyanın başındaki **AYARLAR** bölümünü doldur: Wi-Fi adı/şifresi, `MQTT_HOST`, `MQTT_USER`/`MQTT_PASS` (`device-credentials.txt` içinden), pinler.
+4. (Oda/kombi v2.0: Wi-Fi ve sunucu bilgisi koda yazılmaz, cihazın kurulum sayfasına girilir, bkz. **FIRMWARE.md**.) Eski yöntem: dosyanın başındaki **AYARLAR** bölümünü doldur: Wi-Fi adı/şifresi, `MQTT_HOST`, `MQTT_USER`/`MQTT_PASS` (`device-credentials.txt` içinden), pinler.
 5. Kart ayarları:
    - **Kombi (ESP-01):** Generic ESP8266 Module, Flash Size 1MB.
    - **Oda (ESP-12):** Generic ESP8266 Module (veya adaptörüne uygun kart), **Flash Size: 4MB (FS:2MB ...)**. Dosya sistemi şart, kalibrasyon ve hedef değer buraya kaydedilir.

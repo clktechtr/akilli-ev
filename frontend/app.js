@@ -134,6 +134,7 @@ async function startApp() {
   $('#acc-api').textContent = API;
   $('#users-card').hidden = !isAdmin();
   $('#sys-card').hidden = !isAdmin();
+  $('#fw-card').hidden = !isAdmin();
   $('#dev-add-btn').hidden = !isAdmin();
   if (r.homes[0]) $('#home-name').textContent = r.homes[0].name;
   showView('home');
@@ -155,7 +156,7 @@ function showView(name) {
   if (name === 'home') { loadHistory(); loadStats(); }
   if (name === 'dev') loadDevices();
   if (name === 'prog') loadSchedules();
-  if (name === 'set') { fillSettings(true); if (isAdmin()) { loadUsers(); sysCheck(false, false); } }
+  if (name === 'set') { fillSettings(true); if (isAdmin()) { loadUsers(); sysCheck(false, false); fwLoad(); } }
   window.scrollTo(0, 0);
 }
 
@@ -887,6 +888,69 @@ async function addUser(ev) {
 }
 
 
+
+// ------------------------------------------------------------ cihaz yazilimi (yonetici)
+let fwBusy = null, fwWatch = null;
+async function fwLoad() {
+  if (!isAdmin()) return;
+  try {
+    const r = await api('/api/firmware');
+    const ul = $('#fw-list');
+    ul.textContent = '';
+    r.devices.forEach((d) => {
+      const li = el('li');
+      const left = el('span', '', d.label + ': ' + (d.installed ? 'v' + d.installed : 'sürüm bilinmiyor') +
+        (d.available ? '  (dosya: v' + d.available + ')' : '  (dosya yok)') + (d.online ? '' : '  · çevrimdışı'));
+      li.appendChild(left);
+      const can = d.available && d.online && (d.updateAvailable || d.unknownInstalled);
+      if (can) {
+        const b = el('button', 'mini', d.updateAvailable ? 'Güncelle' : 'Yükle');
+        b.disabled = !!fwBusy;
+        b.onclick = () => fwSend(d);
+        li.appendChild(b);
+      } else if (d.available && d.installed && !d.updateAvailable) {
+        li.appendChild(el('span', 'muted small', 'güncel'));
+      }
+      ul.appendChild(li);
+      if (d.status && d.status.ageSec < 600 && /hata/.test(d.status.text)) $('#fw-msg').textContent = d.label + ': ' + d.status.text;
+    });
+    if (!r.hasFiles) $('#fw-msg').textContent = 'Henüz yazılım dosyası yok. Sistem güncellemesinden sonra burada görünür.';
+    return r;
+  } catch (e) { $('#fw-msg').textContent = e.message; }
+}
+
+async function fwSend(d) {
+  const warn = d.device === 'kombi' ? '\n\nKombi ünitesi güncellenirken röle kısa süre KAPANIR (bir dakikadan az).' : '';
+  if (!confirm(d.label + ' güncellensin mi? (v' + (d.installed || '?') + ' → v' + d.available + ')' + warn)) return;
+  const msg = $('#fw-msg');
+  fwBusy = d.device;
+  try {
+    await api('/api/firmware/update', 'POST', { device: d.device, force: d.unknownInstalled });
+  } catch (e) { fwBusy = null; msg.textContent = e.message; toast(e.message, true); return; }
+  msg.textContent = d.label + ' için komut gönderildi, indiriliyor...';
+  const t0 = Date.now();
+  clearInterval(fwWatch);
+  fwWatch = setInterval(async () => {
+    const r = await fwLoad();
+    const row = r && r.devices.find((x) => x.device === d.device);
+    if (row && row.installed === d.available && row.online) {
+      clearInterval(fwWatch); fwBusy = null;
+      msg.textContent = d.label + ' güncellendi (v' + row.installed + ').';
+      toast('Güncellendi'); fwLoad();
+    } else if (row && row.status && row.status.ageSec < 120 && /hata/.test(row.status.text)) {
+      clearInterval(fwWatch); fwBusy = null;
+      msg.textContent = d.label + ': ' + row.status.text;
+      toast('Güncelleme başarısız', true); fwLoad();
+    } else if (Date.now() - t0 > 3 * 60 * 1000) {
+      clearInterval(fwWatch); fwBusy = null;
+      msg.textContent = 'Beklenen sürüm görünmedi. Cihaz yeniden başlamış olabilir; "Yenile"ye bas.';
+      fwLoad();
+    } else if (row && row.status) {
+      msg.textContent = d.label + ': ' + row.status.text + '...';
+    }
+  }, 4000);
+}
+
 // ------------------------------------------------------------ sistem guncelleme (yonetici)
 let sysInfo = null;
 async function sysCheck(force, quiet) {
@@ -957,6 +1021,7 @@ async function sysApply() {
 function bind() {
   $('#login-form').addEventListener('submit', onLogin);
   $('#sys-check').addEventListener('click', () => sysCheck(true, false));
+  $('#fw-refresh').addEventListener('click', fwLoad);
   $('#sys-apply').addEventListener('click', sysApply);
   $$('#tabs button').forEach((b) => b.addEventListener('click', () => showView(b.dataset.view)));
   $$('.steps button').forEach((b) => b.addEventListener('click', () => adjustHedef(parseFloat(b.dataset.d))));

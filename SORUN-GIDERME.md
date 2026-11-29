@@ -564,3 +564,14 @@ Aşağıdaki bilgilerle yaz; çoğu zaman bir mesajda çözülür:
 | "GitHub erişimi reddetti" | Erişim anahtarı (token) süresi dolmuş/yetkisiz: yenisini oluştur, `guncelle-ayar.sh` ile gir |
 | "geri alındı" | Yeni sürüm açılmadı, eski sürüme dönüldü. `tail -n 30 logs/guncelle.log` |
 | Güncelleme sonrası sayfa eski görünüyor | Sayfayı yenile; olmazsa tarayıcıda siteyi kapatıp aç |
+
+
+## Cihaz yazılımı v2.0 (kurulum sayfası ve panelden güncelleme)
+| Belirti | Çözüm |
+|---|---|
+| Telefonda "AkilliEv-ODA-xxxx" ağı görünmüyor | Cihaz zaten kurulu ve ev Wi-Fi'ına bağlı, kurulum ağı açılmaz. Wi-Fi 10 dakika gelmezse kendiliğinden açılır; ya da FIRMWARE.md bölüm 6 (ayarı sıfırla). |
+| Kurulum ağına bağlandım ama sayfa açılmıyor | Tarayıcıya `192.168.4.1` yaz. Telefon "internet yok" diye başka ağa geçiyorsa mobil veriyi kapat. |
+| Kurulum sayfasında kaydettim, cihaz yine bağlanmıyor | Ekranda (oda) / Seri Monitörde `Wi-Fi'ye baglaniliyor` satırına bak. Wi-Fi adı büyük/küçük harf ve 2.4 GHz olmalı. MQTT kodu 4 = parola yanlış (parolayı yeniden yaz). |
+| Panelde yazılım güncelleme "adres reddedildi" diyor | Panel adresin (192.168.9.230) ile cihaza yazdığın sunucu adresi aynı olmalı. Panele farklı bir adla girdiysen aynı adresi cihazın kurulum sayfasına yaz ya da TX6'da `.env`'e `FW_HOST=192.168.9.230:3000` ekle. |
+| Güncelleme "hata: -1 ..." / "hata: 404" | Cihaz TX6'ya ulaşamadı veya dosya yok: Ayarlar > Cihaz yazılımı'nda "dosya yok" yazıyor mu? Sistemi güncelle (panel). |
+| Güncelleme sonrası cihaz açılmadı | Çok nadir: USB ile yeniden yükle (FIRMWARE.md bölüm 3). Bu yüzden önce oda ünitesinde dene. |

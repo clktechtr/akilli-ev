@@ -1,0 +1,14 @@
+{
+  "oda": {
+    "version": "2.0.0",
+    "file": "oda_unit.bin",
+    "label": "Oda ünitesi",
+    "notes": "İlk sürüm: kurulum sayfası ve panelden güncelleme"
+  },
+  "kombi": {
+    "version": "2.0.0",
+    "file": "kombi_unit.bin",
+    "label": "Kombi ünitesi",
+    "notes": "İlk sürüm: kurulum sayfası ve panelden güncelleme"
+  }
+}

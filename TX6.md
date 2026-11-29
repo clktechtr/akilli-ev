@@ -269,7 +269,9 @@ Panelin sağlıklı açılıp açılmadığını bilgisayardan da deneyebilirsin
 
 Cihazlardaki sunucu adresi ve parolalar **yeni sunucuya** göre değişecek (parolalar yeniden üretildi).
 
-**Yap:** Arduino IDE'de `kombi_unit.ino` ve `oda_unit.ino` için:
+**Yeni yazılım (v2.0, FIRMWARE.md):** Bu bilgileri koda yazmana gerek yok. Cihazın kurulum sayfasına ("AkilliEv-..." Wi-Fi ağı) yaz: sunucu `192.168.9.230`, port `1883`, kullanıcı/parola `device-credentials.txt`'den. Aşağıdaki tablo eski (v1) yazılım içindir.
+
+**Yap (eski v1 yazılım):** Arduino IDE'de `kombi_unit.ino` ve `oda_unit.ino` için:
 
 | Satır | Değer |
 |---|---|

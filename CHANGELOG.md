@@ -2,6 +2,12 @@
 
 Her sürüm "## sürüm - tarih" başlığıyla başlar. Panelde "Güncelle" ekranında, kurulu sürümden yeni olan bölümler gösterilir.
 
+## 1.2.0 - 2026-11-29
+- Cihaz yazılımı v2.0 (oda ve kombi): Wi-Fi ve sunucu ayarları artık kodun içinde değil, cihazın hafızasında. İlk açılışta cihaz "AkilliEv-ODA/KOMBI-xxxx" ağını açar, telefondan bağlanıp kurulum sayfasına bilgileri yazarsın. Şifresiz tek .bin dosyası her cihazda çalışır.
+- Panelden cihaz yazılımı güncelleme: Ayarlar > Cihaz yazılımı (oda/kombi, ev ağında, internet gerekmez).
+- Wi-Fi 10 dakika gelmezse cihaz kurtarma kurulum ağını kendiliğinden açar.
+- Mosquitto yetkileri güncellemede otomatik yenilenir.
+
 ## 1.1.0 - 2026-11-29
 - Panelden güncelleme: Ayarlar > Sistem güncelleme (yalnızca yönetici). Yeni sürüm varsa "Güncelle"ye basınca TX6 kendini günceller.
 - Güncelleme öncesi otomatik yedek, açılmazsa eski sürüme otomatik dönüş.

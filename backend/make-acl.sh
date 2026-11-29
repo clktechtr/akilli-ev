@@ -43,6 +43,8 @@ topic read $PREFIX/oda/ayar
 topic write $PREFIX/kombi/durum
 topic write $PREFIX/kombi/online
 topic write $PREFIX/kombi/bilgi
+topic read $PREFIX/kombi/fw
+topic write $PREFIX/kombi/fwdurum
 
 # Kendi yaptigin cihazlar (priz, role, sensor): ortak kullanici "cihaz".
 # Her cihaz sadece KENDI koduna ait konulara erisir: client id = cihaz kodu olmak zorunda.

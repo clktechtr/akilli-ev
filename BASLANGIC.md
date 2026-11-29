@@ -219,6 +219,8 @@ Durdurmak için: `docker stop akilli-panel`. Bilgisayarı yeniden başlatırsan 
 Hâlâ kombiye bağlama. Masada, 220 V'a dokunmadan dene.
 
 ### 3.1 Ayarları yaz
+> **Yeni (cihaz yazılımı v2.0, sürüm 1.2.0 ve sonrası):** Wi-Fi, sunucu adresi ve parolalar artık `.ino` dosyasına **yazılmaz**. Dosyayı olduğu gibi yükle; cihaz ilk açılışta kendi Wi-Fi ağını ("AkilliEv-...") açar, telefonla bağlanıp kurulum sayfasına bu bilgileri yazarsın. Adım adım: **FIRMWARE.md**. Aşağıdaki tablo eski (v1) yöntemi anlatır; yalnızca `DEFAULT_...` ile koda sabitlemek istersen işine yarar.
+
 **Yap:** Arduino IDE'de **Dosya → Aç** → `firmware/kombi_unit/kombi_unit.ino`. En üstteki **AYARLAR** bölümünde şunları değiştir:
 
 | Satır | Ne yaz |
@@ -296,6 +298,8 @@ Hemen röle denemek istersen: Seri monitörde kombi mesajlarını izle, panelde 
 **Yap:** DONANIM.md bölüm 6'ya göre (önce adaptör kartı ile, sonra çıplak ESP'ye geçersin). En az **bir sensör** (DS18B20 önerilir) ve OLED bağla.
 
 ### 4.2 Ayarları yaz
+> **Yeni (cihaz yazılımı v2.0, sürüm 1.2.0 ve sonrası):** Wi-Fi, sunucu adresi ve parolalar artık `.ino` dosyasına **yazılmaz**. Dosyayı olduğu gibi yükle; cihaz ilk açılışta kendi Wi-Fi ağını ("AkilliEv-...") açar, telefonla bağlanıp kurulum sayfasına bu bilgileri yazarsın. Adım adım: **FIRMWARE.md**. Aşağıdaki tablo eski (v1) yöntemi anlatır; yalnızca `DEFAULT_...` ile koda sabitlemek istersen işine yarar.
+
 **Yap:** `firmware/oda_unit/oda_unit.ino` aç, AYARLAR:
 - `WIFI_SSID`, `WIFI_PASS`, `MQTT_HOST` (`"BILGISAYAR_IP"`), `USE_TLS false`, `MQTT_PORT 1883`
 - `MQTT_USER "oda"`, `MQTT_PASS` = device-credentials.txt'deki **Oda ünitesi parolası**
