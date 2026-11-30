@@ -902,7 +902,7 @@ async function fwLoad() {
       const left = el('span', '', d.label + ': ' + (d.installed ? 'v' + d.installed : 'sürüm bilinmiyor') +
         (d.available ? '  (dosya: v' + d.available + ')' : '  (dosya yok)') + (d.online ? '' : '  · çevrimdışı'));
       li.appendChild(left);
-      const can = d.available && d.online && (d.updateAvailable || d.unknownInstalled);
+      const can = d.available && d.online && d.updateAvailable;
       if (can) {
         const b = el('button', 'mini', d.updateAvailable ? 'Güncelle' : 'Yükle');
         b.disabled = !!fwBusy;
@@ -910,6 +910,8 @@ async function fwLoad() {
         li.appendChild(b);
       } else if (d.available && d.installed && !d.updateAvailable) {
         li.appendChild(el('span', 'muted small', 'güncel'));
+      } else if (d.unknownInstalled) {
+        li.appendChild(el('span', 'muted small', 'eski yazılım: bir kez USB ile yükle'));
       }
       ul.appendChild(li);
       if (d.status && d.status.ageSec < 600 && /hata/.test(d.status.text)) $('#fw-msg').textContent = d.label + ': ' + d.status.text;

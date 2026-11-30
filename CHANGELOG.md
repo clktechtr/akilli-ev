@@ -2,6 +2,9 @@
 
 Her sürüm "## sürüm - tarih" başlığıyla başlar. Panelde "Güncelle" ekranında, kurulu sürümden yeni olan bölümler gösterilir.
 
+## 1.4.1 - 2026-11-30
+- Cihaz yazılımı kartı: sürümünü bildirmeyen eski yazılımlı cihazlar için yanıltıcı "Yükle" düğmesi kaldırıldı; "bir kez USB ile yükle" uyarısı gösteriliyor.
+
 ## 1.4.0 - 2026-11-30
 - Tüm cihaz yazılımları yeni sisteme taşındı (v2.1): **Genel cihaz** (priz, röle, Sonoff Basic/TH/Mini, ESP-01, sensör, OLED) ve **Pilli oda ünitesi** (2×AA ve 18650 sürümleri). Wi-Fi/sunucu bilgisi artık kodda değil, telefondaki kurulum sayfasında.
 - **Donanım ayarı kurulum sayfasından:** röle/buton/LED/sensör pinleri, sensör türü (DS18B20, DHT11/22, AHT10, SHT3x), OLED türü (SH1106/SSD1306), pil türü. Sonoff ve ESP-01 için hazır profiller.
