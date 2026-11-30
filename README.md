@@ -16,6 +16,7 @@ Oda ünitesi (ESP-12, prizli veya pilli) sıcaklığı ölçüp sunucuya yollar;
 | `SORUN-GIDERME.md` | Belirtiye göre hata çözümleri (derleme, yükleme, sunucu, panel, MQTT, sensör, röle, Sonoff, pil, bildirim) |
 | `SOZLUK.md` | Teknik terimlerin sade açıklaması |
 | `TX6.md` | Evdeki Android TV box'ı (Tanix TX6) sunucu yapma: Docker'siz, Termux ile, internetsiz de çalışır; bölüm 14: panelden güncelleme |
+| `YUKLEYICI.md` | Arduino IDE olmadan, tarayıcıdan cihaza yazılım yükleme (yükleyici uygulaması) |
 | `FIRMWARE.md` | Cihaz yazılımı v2.0: kurulum sayfası (Wi-Fi/sunucu cihazın hafızasında), ilk yükleme, panelden yazılım güncelleme |
 | `CHANGELOG.md` | Sürümlerde neler değişti (panelde güncelleme kartında da görünür) |
 | `SONOFF.md` | Sonoff ve benzeri Çin ürünlerini ekleme (kendi firmware'imiz veya Tasmota + köprü) |

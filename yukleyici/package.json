@@ -1,0 +1,8 @@
+{
+  "name": "akilli-ev-yukleyici",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Tarayicidan ESP8266 cihaz yazilimi yukleyici (tek dosya HTML uretir)",
+  "scripts": { "build": "node build.js" },
+  "devDependencies": { "esbuild": "^0.25.0", "esptool-js": "^0.7.1" }
+}

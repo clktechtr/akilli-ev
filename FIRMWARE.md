@@ -36,6 +36,8 @@ v2.0 ile iki şey değişti:
 5. **Kaydet ve yeniden başlat** de. Cihaz yeniden başlar, ev ağına bağlanır, panelde çevrimiçi görünür.
 
 ## 3. Yazılımı cihaza ilk kez yükleme (USB)
+**Yol 0 (en kolayı): Yükleyici uygulaması, Arduino IDE gerekmez.** Bkz. YUKLEYICI.md. Panelde Ayarlar → Cihaz yazılımı → "Cihaz yükleyici uygulamasını indir".
+
 **Yol A: Arduino IDE (bildiğin yöntem).**
 1. `firmware/kombi_unit/kombi_unit.ino` veya `oda_unit/oda_unit.ino` aç. Aynı klasörde `akilli_ortak.h` olmalı (zip'te var).
 2. Kart ayarları: kombi için Flash Size **1MB (FS:64KB OTA:~470KB)**, oda için **4MB (FS:2MB OTA:~1019KB)**.

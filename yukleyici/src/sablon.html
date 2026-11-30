@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Akıllı Ev Cihaz Yükleyici</title>
+<style>
+:root{--bg:#0b0f17;--card:#111826;--line:#1f2a3d;--text:#e6e9ef;--muted:#8b97ab;--accent:#d9722f;--ok:#2fbf71;--err:#e5534b;--input:#0b111c}
+@media (prefers-color-scheme:light){:root{--bg:#f4f6fa;--card:#fff;--line:#d9dfea;--text:#18202e;--muted:#5d6a80;--input:#f0f3f8}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:720px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:8px 0 4px}h2{font-size:17px;margin:0 0 10px}
+.muted{color:var(--muted)}.small{font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:14px 0}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(max-width:520px){.cards{grid-template-columns:1fr}}
+.dev{border:2px solid var(--line);border-radius:12px;padding:12px;cursor:pointer;background:var(--input);text-align:left;color:inherit;font:inherit}
+.dev b{display:block;font-size:17px}.dev.sel{border-color:var(--accent)}
+button.main{width:100%;padding:14px;font-size:17px;border:0;border-radius:12px;background:var(--accent);color:#fff;cursor:pointer;margin-top:10px}
+button.main:disabled{opacity:.5;cursor:default}
+.bar{height:12px;background:var(--input);border-radius:6px;overflow:hidden;margin:12px 0 6px}.bar>i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+.st{min-height:1.4em}.ok{color:var(--ok)}.err{color:var(--err)}
+pre{background:var(--input);border:1px solid var(--line);border-radius:10px;padding:10px;max-height:220px;overflow:auto;font-size:12px;white-space:pre-wrap;margin:8px 0 0}
+details{margin:8px 0}summary{cursor:pointer;color:var(--accent)}
+table{border-collapse:collapse;width:100%;font-size:15px}td{border-top:1px solid var(--line);padding:7px 4px;vertical-align:top}td:first-child{color:var(--muted);width:42%}
+code{background:var(--input);padding:1px 6px;border-radius:6px}
+label.chk{display:flex;gap:8px;align-items:flex-start;margin:8px 0}label.chk input{margin-top:5px}
+input[type=text]{width:100%;padding:9px;border-radius:8px;border:1px solid var(--line);background:var(--input);color:var(--text);font-size:16px}
+.warn{border-color:var(--err)}
+ol{padding-left:20px;margin:6px 0}
+</style>
+</head>
+<body>
+<main>
+  <h1>Akıllı Ev Cihaz Yükleyici</h1>
+  <p class="muted">Arduino IDE olmadan oda veya kombi ünitesine temel yazılımı yükler. Sonra cihazın Wi-Fi ve sunucu ayarını telefonla yaparsın.</p>
+
+  <div id="uyumsuz" class="card warn" hidden>
+    <b>Bu tarayıcı USB cihaza erişemiyor.</b>
+    <p>Bilgisayarda <b>Google Chrome</b> veya <b>Microsoft Edge</b> ile aç. Dosyayı indirdikten sonra çift tıklayarak aç (internetteki bir adresten değil, bilgisayardaki dosyadan). Safari ve Firefox desteklemez.</p>
+  </div>
+  <div id="guvensiz" class="card warn" hidden>
+    <b>Bu sayfa güvenli olmayan bir adresten açılmış.</b>
+    <p>USB erişimi için dosyayı <b>indirip bilgisayarda çift tıklayarak</b> aç (adres <code>file://</code> ile başlamalı).</p>
+  </div>
+
+  <div class="card">
+    <h2>1. Hangi cihaz?</h2>
+    <div class="cards" id="cihazlar"></div>
+  </div>
+
+  <div class="card">
+    <h2>2. Cihazı bağla ve yükleme moduna al</h2>
+    <ol>
+      <li>USB-TTL adaptörünü (veya adaptör kartını) bilgisayara tak.</li>
+      <li>ESP'yi <b>yükleme moduna</b> al: kartın alt kısmındaki <b>FLASH/BOOT</b> butonuna basılı tut, <b>RESET</b>'e bas-bırak, FLASH'ı bırak. (Adaptör kartın yoksa GPIO0 pinini GND'ye bağlayıp gücü yeniden ver.)</li>
+      <li>Arduino IDE'nin Seri Monitörü açıksa <b>kapat</b>; aynı portu iki program kullanamaz.</li>
+    </ol>
+    <label class="chk"><input type="checkbox" id="silTum"><span>Cihazın tüm hafızasını sil (Wi-Fi/sunucu ayarları da gider). Normalde gerekmez.</span></label>
+    <label class="chk"><input type="checkbox" id="hizli"><span>Hızlı yükleme (460800). Hata verirse kapalı bırak.</span></label>
+    <button class="main" id="yukle" disabled>Bağlan ve yükle</button>
+    <div class="bar"><i id="bar"></i></div>
+    <div class="st" id="durum">Önce cihaz türünü seç.</div>
+    <details><summary>Ayrıntılı kayıt</summary><pre id="kayit"></pre></details>
+  </div>
+
+  <div class="card" id="sonrasi" hidden>
+    <h2>3. Yükleme tamam. Şimdi telefonla kurulum</h2>
+    <ol>
+      <li>Cihazı <b>yeniden başlat</b>: yükleme modu butonunu bırak, RESET'e bas (veya USB'yi çekip tak).</li>
+      <li>Telefonda Wi-Fi ayarlarından <b id="apAd">AkilliEv-…</b> ağına bağlan. Parola: <code>akilliev1</code> (telefon "internet yok" derse bağlı kal).</li>
+      <li>Tarayıcıda <code>192.168.4.1</code> aç ve şunları yaz:</li>
+    </ol>
+    <label class="muted small" for="tx6">Sunucunun (TX6) adresi:</label>
+    <input type="text" id="tx6" value="192.168.9.230" inputmode="decimal" autocomplete="off">
+    <table id="degerler"></table>
+    <p class="muted small">Parolayı TX6'da <code>cat backend/device-credentials.txt</code> ile bulursun. Bu sayfa Wi-Fi şifreni veya parolaları <b>bilmez</b>, onlar yalnızca telefondaki kurulum sayfasına yazılır.</p>
+    <p>Kaydedince cihaz ev ağına bağlanır ve panelde "çevrimiçi" görünür. Sonraki güncellemeler panelden yapılır.</p>
+  </div>
+
+  <p class="muted small" id="altbilgi"></p>
+</main>
+<script>/*__VERI__*/</script>
+<script>/*__PAKET__*/</script>
+</body>
+</html>
