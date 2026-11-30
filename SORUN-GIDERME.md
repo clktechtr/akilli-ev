@@ -11,7 +11,7 @@ Belirtiyi bul, sırayla önerileri dene. Numaralar BASLANGIC.md'deki "Olmazsa" n
 6. Oda ünitesi (sensör, ekran, butonlar)
 7. Kombi ünitesi ve röle
 8. Gerçek sunucu (Oracle, DuckDNS, sertifika)
-9. Kendi priz/röle/sensör cihazı (`cihaz_unit`)
+9. Kendi priz/röle/sensör cihazı (Genel cihaz)
 10. Sonoff ve hazır ürünler (Tasmota, köprü)
 11. Pilli oda ünitesi
 12. Kablosuz güncelleme (OTA) ve sertifika doğrulama
@@ -338,7 +338,7 @@ Sırayla:
 7. `ROLE ACIK` yazıyor ama röle çekmiyorsa: bağlantı (GPIO2 → röle IN), röle modülü beslemesi, ters mantık (7.2).
 
 ### 7.2 Röle ters çalışıyor (olması gerektiğinde bırakıyor, bırakması gerekirken çekiyor)
-`kombi_unit.ino` (veya `cihaz_unit.ino`) içinde `RELAY_ACTIVE_LOW` değerini `true` ↔ `false` çevir, yeniden yükle. Low-trigger röle: pin LOW'da çeker (`true`). High-trigger: pin HIGH'ta çeker (`false`).
+Genel cihazda kurulum sayfası > Donanım > "Röle düşük seviyede mi çeker" değerini evet ↔ hayır çevir (kombi ünitesinde `kombi_unit.ino` içindeki `RELAY_ACTIVE_LOW`), kaydet. Low-trigger röle: pin LOW'da çeker (`true`). High-trigger: pin HIGH'ta çeker (`false`).
 
 ### 7.3 Röle tıkırdıyor, ESP resetleniyor
 Röle çekince akım çekilmesi ESP beslemesini çökertiyor. Çözüm:
@@ -407,13 +407,13 @@ Reserved IP kullandığın için IP değişmez. Yine de `docker compose logs duc
 
 ---
 
-## 9. Kendi priz/röle/sensör cihazı (`cihaz_unit`)
+## 9. Kendi priz/röle/sensör cihazı (Genel cihaz)
 
 | Belirti | Çözüm |
 |---|---|
-| Kartta "çevrimdışı" | `DEVICE_SLUG` panelin verdiği kodla **birebir** aynı mı? `MQTT_USER "cihaz"` ve **cihaz** parolası mı? Seri monitörde `MQTT baglandi` var mı? (bölüm 5) |
+| Kartta "çevrimdışı" | Kurulum sayfasındaki "Cihaz kodu" panelin verdiği kodla **birebir** aynı mı? MQTT kullanıcı `cihaz` ve **cihaz** parolası mı? Seri monitörde `MQTT baglandi` var mı? (bölüm 5) |
 | `MQTT baglandi` var ama panelde çevrimdışı | Slug farklı yazılmış olabilir (büyük harf, boşluk). Kartta "Bağlantı bilgisi"nden kodu kopyala. `EV_ID` (`ev1`) sunucunun `HOME_PREFIX` ile aynı olmalı. |
-| Komut gönderiliyor ama röle tepki vermiyor | `RELAY_PIN` doğru mu, `RELAY_ACTIVE_LOW` doğru mu (7.2), röle beslemesi (7.3). `docker compose logs mosquitto` içinde `not authorised` var mı? |
+| Komut gönderiliyor ama röle tepki vermiyor | Donanım bölümündeki röle pini ve "low-trigger" ayarı doğru mu (7.2), röle beslemesi (7.3). `docker compose logs mosquitto` içinde `not authorised` var mı? |
 | Sensör "Sensor okunamadi" | Sensör bağlantısı, pin (`SENSOR_PIN`) ve direnç (6.2). ESP-01'de DS18B20 DATA GPIO0'da ise açılışta DATA'nın yüksek olması şart (4,7 kΩ çekme). |
 | `AHT10 bulunamadi` | I2C pinleri `I2C_SDA`/`I2C_SCL` ve bağlantı. |
 | Röle yazılım yüklenince bir an çekiyor | GPIO0/GPIO2 açılış seviyeleri. Low-trigger kullan. |
@@ -434,7 +434,7 @@ Reserved IP kullandığın için IP değişmez. Yine de `docker compose logs duc
 - **Çipi kontrol et**: ESP32 tabanlı yeni modellerde (örn. Mini R4) bu yazılım çalışmaz.
 
 ### 10.2 Yüklendi ama bağlanmıyor
-- Seri monitörde (115200) `Wi-Fi`/`MQTT` mesajları. `cihaz_unit` ile aynı kurallar (bölüm 5, 9).
+- Seri monitörde (115200) `Wi-Fi`/`MQTT` mesajları. Genel cihazla aynı kurallar (bölüm 5, 9).
 - `BOARD` doğru seçildi mi (BASIC/MINI/TH)? Pinler buna göre otomatik ayarlanır.
 - LED hızlı yanıp sönüyorsa bağlantı yok demektir (Wi-Fi/MQTT). Sabit yanıyorsa bağlı ve röle açık.
 

@@ -12,6 +12,8 @@
 //     #define AO_TYPE        "kombi"      // "oda" / "kombi": kurulum agi adinda ve konularda
 //     #define AO_DEFAULT_ID  "kombi1"
 //     #define AO_DEFAULT_USER "kombi"
+//   Donanim secenekleri (istege bagli): aoOptsInit() ile tanimlanir, kurulum sayfasinda "Donanim" bolumu olur.
+//   Istege bagli: #define AO_RAPID_BOOT  -> enerjiyi 3 kez hizlica ac-kapa yapinca kurulum agi acilir (sayfayi yeniden duzenlemek icin).
 //   Geliştirici istersen DEFAULT_WIFI_SSID, DEFAULT_WIFI_PASS, DEFAULT_MQTT_HOST, DEFAULT_MQTT_PASS ... tanimlayabilir
 //   (ilk acilista hafizaya yazilir). Paylasilan .bin dosyalarinda bunlar BOS olmali.
 #pragma once
@@ -77,11 +79,63 @@ static AoConfig cfg;
 
 static ESP8266WebServer* aoWeb = nullptr;
 static DNSServer* aoDns = nullptr;
-static bool aoPortal = false;
+static bool aoPortal = false, aoManual = false;
 static unsigned long aoPortalSince = 0, aoWifiDownSince = 0, aoRestartAt = 0;
 static char aoApName[32];
+static bool aoRbDone = false;
 
 #define AO_FILE "/baglanti.txt"
+
+// ------------------------------------------------------------ donanim ayarlari (kurulum sayfasindan secilir)
+//   Taslak, #include'dan SONRA ve aoBegin()'den ONCE aoOptsInit(liste, adet [, hazir_profiller, adet]) cagirir.
+//   Her ayar: {anahtar, etiket, varsayilan, secenekler("a|b|c" ya da NULL = serbest yazi)}.
+//   Degerler /donanim.txt dosyasinda durur; taslak aoOpt("anahtar") / aoOptInt("anahtar") ile okur.
+//   Hazir profil: {ad, "anahtar=deger;anahtar=deger"} - sayfada secilince alanlari doldurur (kaydetmeden degismez).
+struct AoOpt { const char* key; const char* label; const char* def; const char* choices; };
+struct AoPreset { const char* name; const char* kv; };
+#define AO_OPT_MAX 28
+#define AO_OPT_FILE "/donanim.txt"
+static const AoOpt* aoOptList = nullptr;
+static uint8_t aoOptN = 0, aoPresetN = 0;
+static const AoPreset* aoPresetList = nullptr;
+static char aoOptV[AO_OPT_MAX][20];
+
+static void aoOptsInit(const AoOpt* l, uint8_t n, const AoPreset* p = nullptr, uint8_t pn = 0) {
+  aoOptList = l; aoOptN = n > AO_OPT_MAX ? AO_OPT_MAX : n; aoPresetList = p; aoPresetN = pn;
+  for (uint8_t i = 0; i < aoOptN; i++) { strncpy(aoOptV[i], l[i].def, sizeof(aoOptV[i]) - 1); aoOptV[i][sizeof(aoOptV[i]) - 1] = 0; }
+}
+static const char* aoOpt(const char* key) {
+  for (uint8_t i = 0; i < aoOptN; i++) if (strcmp(aoOptList[i].key, key) == 0) return aoOptV[i];
+  return "";
+}
+static int aoOptInt(const char* key, int fallback = -1) {
+  const char* v = aoOpt(key);
+  if (!*v) return fallback;
+  return atoi(v);
+}
+static float aoOptFloat(const char* key, float fallback = 0) {
+  const char* v = aoOpt(key);
+  return *v ? (float)atof(v) : fallback;
+}
+static bool aoOptIs(const char* key, const char* val) { return strcmp(aoOpt(key), val) == 0; }
+static void aoOptsLoad() {
+  File f = LittleFS.open(AO_OPT_FILE, "r");
+  if (!f) return;
+  while (f.available()) {
+    String line = f.readStringUntil('\n'); line.trim();
+    int eq = line.indexOf('='); if (eq <= 0) continue;
+    String k = line.substring(0, eq), v = line.substring(eq + 1);
+    for (uint8_t i = 0; i < aoOptN; i++) if (k == aoOptList[i].key) { strncpy(aoOptV[i], v.c_str(), sizeof(aoOptV[i]) - 1); aoOptV[i][sizeof(aoOptV[i]) - 1] = 0; }
+  }
+  f.close();
+}
+static bool aoOptsSave() {
+  File f = LittleFS.open(AO_OPT_FILE, "w");
+  if (!f) return false;
+  for (uint8_t i = 0; i < aoOptN; i++) { f.print(aoOptList[i].key); f.print('='); f.println(aoOptV[i]); }
+  f.close();
+  return true;
+}
 
 static bool aoConfigured() { return cfg.ssid[0] && cfg.host[0]; }
 static bool aoPortalOn() { return aoPortal; }
@@ -141,6 +195,21 @@ static bool aoLoad() {
 // "<ev>/<son>" konu adi uretir
 static void aoTopic(char* out, size_t n, const char* tail) { snprintf(out, n, "%s/%s", cfg.ev, tail); }
 
+// Oda unitesi (prizli ve pilli) icin ortak donanim satirlari: static const AoOpt OPTS[] = { AO_ODA_OPT_ROWS, ... };
+#define AO_ODA_OPT_ROWS \
+  {"ekran",   "OLED ekran (I2C)", "sh1106", "yok|ssd1306|sh1106"}, \
+  {"sda",     "I2C SDA pini (OLED + AHT10)", "4", nullptr}, \
+  {"scl",     "I2C SCL pini", "5", nullptr}, \
+  {"ds_pin",  "DS18B20 veri pini", "14", nullptr}, \
+  {"dht_pin", "DHT11 veri pini", "2", nullptr}, \
+  {"btn_ust", "Buton + pini (diger ucu GND)", "12", nullptr}, \
+  {"btn_alt", "Buton - pini (diger ucu GND)", "13", nullptr}
+#define AO_ODA_PRESET_ROWS \
+  {"ESP-12, OLED 1.3 inc (SH1106) - varsayilan", "ekran=sh1106;sda=4;scl=5;ds_pin=14;dht_pin=2;btn_ust=12;btn_alt=13"}, \
+  {"ESP-12, OLED 0.96 inc (SSD1306)",            "ekran=ssd1306;sda=4;scl=5;ds_pin=14;dht_pin=2;btn_ust=12;btn_alt=13"}, \
+  {"ESP-12, ekransiz",                            "ekran=yok;sda=4;scl=5;ds_pin=14;dht_pin=2;btn_ust=12;btn_alt=13"}
+static bool aoGoodPin(int p) { return p >= 0 && p <= 16 && !(p >= 6 && p <= 11); }
+
 // ------------------------------------------------------------ kurulum sayfasi
 static String aoEsc(const char* s) {
   String o;
@@ -190,7 +259,33 @@ static void aoHandleRoot() {
   b += aoField("MQTT parola", "mpass", "", "password", cfg.host[0] ? "Bos birakirsan eskisi korunur" : "device-credentials.txt dosyasindaki parola");
   b += aoField("Cihaz kodu", "id", cfg.devId);
   b += aoField("Ev kodu", "ev", cfg.ev);
+#ifndef AO_NO_ARDUINO_OTA
   b += aoField("Kablosuz guncelleme (Arduino IDE) parolasi", "ota", cfg.otaPass, "text", "Bos ise Arduino IDE ile kablosuz yukleme kapali (panelden guncelleme yine calisir)");
+#endif
+  if (aoOptN) {
+    b += "<h1 style='margin-top:26px'>Donanim</h1>";
+    if (aoPresetN) {
+      b += "<label>Hazir profil (secince asagidaki alanlar dolar)<select id='pr' onchange='P(this.value)'><option value=''>- sec -</option>";
+      for (uint8_t i = 0; i < aoPresetN; i++) { b += "<option value=\""; b += aoEsc(aoPresetList[i].kv); b += "\">"; b += aoPresetList[i].name; b += "</option>"; }
+      b += "</select></label><script>function P(v){if(!v)return;v.split(';').forEach(function(p){var a=p.split('=');var e=document.getElementsByName('o_'+a[0])[0];if(e)e.value=a[1];});}</script>";
+    }
+    for (uint8_t i = 0; i < aoOptN; i++) {
+      const AoOpt& o = aoOptList[i];
+      if (o.choices) {
+        b += "<label>"; b += o.label; b += "<select name='o_"; b += o.key; b += "'>";
+        String ch = o.choices; int st = 0;
+        while (st <= (int)ch.length()) {
+          int e = ch.indexOf('|', st); if (e < 0) e = ch.length();
+          String c = ch.substring(st, e);
+          b += "<option value=\""; b += aoEsc(c.c_str()); b += "\""; if (c == aoOptV[i]) b += " selected"; b += ">"; b += aoEsc(c.c_str()); b += "</option>";
+          st = e + 1;
+        }
+        b += "</select></label>";
+      } else {
+        b += aoField(o.label, (String("o_") + o.key).c_str(), aoOptV[i]);
+      }
+    }
+  }
   b += "<button type='submit'>Kaydet ve yeniden baslat</button></form>";
   aoSendPage(b);
 }
@@ -213,13 +308,19 @@ static void aoHandleSave() {
   String id = aoWeb->arg("id"); id.trim(); if (id.length()) aoCopy(cfg.devId, sizeof(cfg.devId), id.c_str());
   String ev = aoWeb->arg("ev"); ev.trim(); if (ev.length()) aoCopy(cfg.ev, sizeof(cfg.ev), ev.c_str());
   String ota = aoWeb->arg("ota"); ota.trim(); aoCopy(cfg.otaPass, sizeof(cfg.otaPass), ota.c_str());
+  for (uint8_t i = 0; i < aoOptN; i++) {
+    String an = String("o_") + aoOptList[i].key;
+    if (aoWeb->hasArg(an)) { String v = aoWeb->arg(an); v.trim(); v.replace("\n", " "); strncpy(aoOptV[i], v.c_str(), sizeof(aoOptV[i]) - 1); aoOptV[i][sizeof(aoOptV[i]) - 1] = 0; }
+  }
+  if (aoOptN && !aoOptsSave()) { aoSendPage("<h1>Kaydedilemedi</h1><p>Donanim ayarlari hafizaya yazilamadi.</p>"); return; }
   if (!aoSave()) { aoSendPage("<h1>Kaydedilemedi</h1><p>Cihaz hafizasina yazilamadi (Flash Size ayarini kontrol et).</p>"); return; }
   aoSendPage("<h1>Kaydedildi</h1><p>Cihaz yeniden basliyor ve yeni ayarla ev agina baglaniyor. Bu sayfayi kapatabilirsin.</p>");
   aoRestartAt = millis() + 2500UL;
 }
 
-static void aoPortalStart() {
+static void aoPortalStart(bool manual = false) {
   if (aoPortal) return;
+  aoManual = manual;
   WiFi.mode(WIFI_AP_STA);
   WiFi.softAP(aoApName, AO_AP_PASS);
   if (!aoDns) aoDns = new DNSServer();
@@ -241,7 +342,7 @@ static void aoPortalStop() {
   if (aoDns) aoDns->stop();
   WiFi.softAPdisconnect(true);
   WiFi.mode(WIFI_STA);
-  aoPortal = false;
+  aoPortal = false; aoManual = false;
 }
 
 // Wi-Fi'ye baglanmayi baslatir (yapilandirilmamissa baslatmaz). Taslak 10 sn'de bir cagirir.
@@ -259,6 +360,16 @@ static void aoBegin() {
   bool fs = LittleFS.begin();
   bool had = fs && aoLoad();
   if (!had && fs && cfg.ssid[0] && cfg.host[0]) aoSave();   // derleme-ani varsayilanlari (gelistirici) ilk acilista hafizaya yaz
+  if (fs && aoOptN) aoOptsLoad();
+#ifdef AO_RAPID_BOOT
+  // Enerjiyi 3 kez art arda hizli ac-kapa (her biri 8 sn'den kisa) = kurulum sayfasini ac
+  if (fs) {
+    int n = 0; File f = LittleFS.open("/rb.txt", "r"); if (f) { n = f.readString().toInt(); f.close(); }
+    n++;
+    if (n >= 3) { LittleFS.remove("/rb.txt"); aoRbDone = true; aoPortalStart(true); }
+    else { f = LittleFS.open("/rb.txt", "w"); if (f) { f.print(n); f.close(); } }
+  }
+#endif
   if (!aoConfigured()) aoPortalStart();
 }
 
@@ -270,6 +381,13 @@ static void aoLoop(bool wifiUp) {
     if (aoWeb) aoWeb->handleClient();
   }
   if (aoRestartAt && (long)(now - aoRestartAt) >= 0) { delay(200); ESP.restart(); }
+#ifdef AO_RAPID_BOOT
+  if (!aoRbDone && now > 8000UL) { LittleFS.remove("/rb.txt"); aoRbDone = true; }
+#endif
+  if (aoPortal && aoManual) {                           // elle acilan kurulum agi: kaydedene ya da zaman asimina kadar acik
+    if (now - aoPortalSince > AO_PORTAL_MAX_S * 1000UL) aoPortalStop();
+    return;
+  }
   if (wifiUp) {
     aoWifiDownSince = 0;
     if (aoPortal && aoConfigured()) aoPortalStop();     // baglandi: kurtarma agini kapat
@@ -290,10 +408,13 @@ static bool aoJsonStr(const char* s, const char* key, char* out, size_t n) {
   out[i] = 0; return p[i] == '"';
 }
 
-static void aoFwCommand(PubSubClient& m, const char* topicStatus, const char* payload, void (*safeState)()) {
+// donus: 0 = atlandi/guncel, -1 = hata (cihaz calismaya devam eder), basariliysa yeniden baslar
+static char aoFwVerReq[24] = "";
+static int aoFwCommand(PubSubClient& m, const char* topicStatus, const char* payload, void (*safeState)()) {
   char url[160], ver[24] = "";
-  if (!aoJsonStr(payload, "url", url, sizeof(url))) { m.publish(topicStatus, "hata: url yok"); return; }
+  if (!aoJsonStr(payload, "url", url, sizeof(url))) { m.publish(topicStatus, "hata: url yok"); return -1; }
   aoJsonStr(payload, "ver", ver, sizeof(ver));
+  strncpy(aoFwVerReq, ver, sizeof(aoFwVerReq) - 1);
   // yalnizca MQTT sunucusunun kendisinden ve /fw/*.bin yolundan indir
   size_t hl = strlen(cfg.host);
   bool ok = strncmp(url, "http://", 7) == 0 && strncasecmp(url + 7, cfg.host, hl) == 0 &&
@@ -301,9 +422,9 @@ static void aoFwCommand(PubSubClient& m, const char* topicStatus, const char* pa
   const char* path = ok ? strchr(url + 7, '/') : nullptr;
   size_t ul = strlen(url);
   if (!ok || !path || strncmp(path, "/fw/", 4) != 0 || ul < 5 || strcmp(url + ul - 4, ".bin") != 0 || strchr(url, ' ') || strstr(url, "..")) {
-    m.publish(topicStatus, "hata: adres reddedildi"); return;
+    m.publish(topicStatus, "hata: adres reddedildi"); return -1;
   }
-  if (ver[0] && strcmp(ver, AO_FW_VERSION) == 0 && !strstr(payload, "\"force\"")) { m.publish(topicStatus, "guncel"); return; }
+  if (ver[0] && strcmp(ver, AO_FW_VERSION) == 0 && !strstr(payload, "\"force\"")) { m.publish(topicStatus, "guncel"); return 0; }
   m.publish(topicStatus, "indiriyor");
   if (safeState) safeState();        // kombi: once role KAPAT
   m.loop();
@@ -318,5 +439,7 @@ static void aoFwCommand(PubSubClient& m, const char* topicStatus, const char* pa
     char msg[80]; snprintf(msg, sizeof(msg), "hata: %d %s", ESPhttpUpdate.getLastError(), ESPhttpUpdate.getLastErrorString().c_str());
     for (char* q = msg; *q; q++) if (*q == '"' || *q == '\\') *q = ' ';
     m.publish(topicStatus, msg);
+    return -1;
   }
+  return 0;
 }

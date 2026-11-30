@@ -165,9 +165,9 @@ Prizli üniteden farkı: derin uykuya gider. Gerekenler ve ayrıntılar README.m
 
 ---
 
-## 8. Kendi priz/röle/sensör cihazın (`cihaz_unit`)
+## 8. Kendi priz/röle/sensör cihazın (Genel cihaz)
 
-Kod hem rölelisini hem sensörlüsünü destekler. Pin örnekleri (ESP-01):
+Yazılım hem rölelisini hem sensörlüsünü destekler. Pinler kurulum sayfasının **Donanım** bölümünden seçilir. Pin örnekleri (ESP-01):
 
 | Cihaz | Bağlantı |
 |---|---|

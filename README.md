@@ -18,6 +18,7 @@ Oda ünitesi (ESP-12, prizli veya pilli) sıcaklığı ölçüp sunucuya yollar;
 | `TX6.md` | Evdeki Android TV box'ı (Tanix TX6) sunucu yapma: Docker'siz, Termux ile, internetsiz de çalışır; bölüm 14: panelden güncelleme |
 | `YUKLEYICI.md` | Arduino IDE olmadan, tarayıcıdan cihaza yazılım yükleme (yükleyici uygulaması) |
 | `FIRMWARE.md` | Cihaz yazılımı v2.0: kurulum sayfası (Wi-Fi/sunucu cihazın hafızasında), ilk yükleme, panelden yazılım güncelleme |
+| `URUN-GAMI.md` | PDF portföyü ile karşılaştırma: hangi ürün var, hangisi yok, yol haritası, güvenlik/mevzuat notları |
 | `CHANGELOG.md` | Sürümlerde neler değişti (panelde güncelleme kartında da görünür) |
 | `SONOFF.md` | Sonoff ve benzeri Çin ürünlerini ekleme (kendi firmware'imiz veya Tasmota + köprü) |
 | `home-bridge/` | Evde çalışan MQTT köprüsü (Tasmota gibi TLS bilmeyen cihazlar için) |
@@ -26,7 +27,7 @@ Oda ünitesi (ESP-12, prizli veya pilli) sıcaklığı ölçüp sunucuya yollar;
 | `firmware/oda_unit/` | Oda ünitesi, prizli (ESP-12, 10 sn'de bir ölçer) |
 | `firmware/oda_unit_pil/` | Oda ünitesi, pilli / derin uykulu (bölüm 11) |
 | `firmware/kombi_unit/` | Kombi ünitesi kodu (ESP-01) |
-| `firmware/cihaz_unit/` | Genel cihaz kodu: priz/röle/sensör, ESP-01 ile de çalışır (bölüm 8) |
+| `firmware/genel_unit/` | Genel cihaz: priz/röle/sensör/OLED, Sonoff dahil; donanım kurulum sayfasından seçilir (FIRMWARE.md bölüm 9) |
 
 ---
 
@@ -84,7 +85,7 @@ npx serve -l 8080 .          # veya: python3 -m http.server 8080
 2. Kütüphane Yöneticisi'nden kur:
    - Kombi ünitesi: **PubSubClient**
    - Oda ünitesi: PubSubClient, **ArduinoJson (7.x)**, **U8g2**, **OneWire**, **DallasTemperature**, **Adafruit AHTX0** (bağımlılıkları da kur diyince gelir), **DHT sensor library** (Adafruit)
-   - Genel cihaz (`cihaz_unit`): PubSubClient + yalnızca seçtiğin sensörün kütüphanesi (DS18B20: OneWire + DallasTemperature, DHT: DHT sensor library, AHT10: Adafruit AHTX0)
+   - Genel cihaz (`genel_unit`): PubSubClient + yalnızca seçtiğin sensörün kütüphanesi (DS18B20: OneWire + DallasTemperature, DHT: DHT sensor library, AHT10: Adafruit AHTX0)
 3. Her `.ino` dosyası kendi adındaki klasörde durmalı (zaten öyle: `oda_unit/oda_unit.ino`, `kombi_unit/kombi_unit.ino`).
 4. (Oda/kombi v2.0: Wi-Fi ve sunucu bilgisi koda yazılmaz, cihazın kurulum sayfasına girilir, bkz. **FIRMWARE.md**.) Eski yöntem: dosyanın başındaki **AYARLAR** bölümünü doldur: Wi-Fi adı/şifresi, `MQTT_HOST`, `MQTT_USER`/`MQTT_PASS` (`device-credentials.txt` içinden), pinler.
 5. Kart ayarları:
@@ -93,7 +94,7 @@ npx serve -l 8080 .          # veya: python3 -m http.server 8080
 6. USB-TTL ile yükle. ESP-01 ve çıplak ESP-12'de GPIO0'ı GND'ye çekip resetle, yükleme bitince GPIO0'ı bırak.
 7. Seri Monitör (115200) ile logları izle.
 
-> **Not:** Dört firmware (`oda_unit`, `oda_unit_pil`, `kombi_unit`, `cihaz_unit`) ESP8266 çekirdeği 3.1.2 ile gerçekten **derlendi** (farklı sensör/pil/ekran seçenekleriyle). Kombi termostat mantığı bilgisayarda 26 testle, sunucu ve panel sahte MQTT ile uçtan uca test edildi. Ancak **donanım üzerinde denenmedi**, özellikle pil ömrü rakamları tahmindir. Hata alırsan metnini bana yaz.
+> **Not:** Dört firmware (`oda_unit`, `oda_unit_pil`, `kombi_unit`, `genel_unit`) ESP8266 çekirdeği 3.1.2 ile gerçekten **derlendi** (farklı sensör/pil/ekran seçenekleriyle). Kombi termostat mantığı bilgisayarda 26 testle, sunucu ve panel sahte MQTT ile uçtan uca test edildi. Ancak **donanım üzerinde denenmedi**, özellikle pil ömrü rakamları tahmindir. Hata alırsan metnini bana yaz.
 
 ---
 
@@ -182,10 +183,10 @@ Panelde **Cihazlar** sekmesi → **+ Cihaz ekle** (yalnızca yönetici). İki yo
 ### 8.1 Kendi yaptığın cihaz (ESP-01 veya diğer ESP8266)
 
 1. Panelde ad ver (örn. "Salon prizi"), tür seç: **Röle / Priz**, **Sensör** veya **Röle + Sensör**. Sana bir **cihaz kodu** verir (örn. `salon-prizi`).
-2. `firmware/cihaz_unit/cihaz_unit.ino` başındaki AYARLAR bölümünü doldur: Wi-Fi, `MQTT_HOST`, `MQTT_PASS` (`device-credentials.txt` içindeki **cihaz** parolası), `DEVICE_SLUG` (cihaz kodu), pinler, sensör türü.
+2. Yükleyici ile "Genel cihaz" yazılımını yükle, telefonla kurulum sayfasına Wi-Fi, sunucu, MQTT parolası (**cihaz** parolası), cihaz kodunu ve **Donanım** bölümüne pin/sensör seçimini yaz.
 3. Yükle. Cihaz bağlanınca panelde kartı "çevrimiçi" olur. Röle için aç/kapa düğmesi, sensör için sıcaklık/nem ve 24 saatlik grafik görünür.
 
-Aynı kodu her cihaz için kullanırsın, sadece ayarlar değişir. Örnek ayarlar:
+Aynı yazılımı her cihaz için kullanırsın, sadece kurulum sayfasındaki ayarlar değişir. Örnek ayarlar (eski kod adlarıyla; kurulum sayfasındaki karşılıkları: röle pini, sensör, sensör pini):
 
 | Cihaz | `RELAY_PIN` | `SENSOR_TYPE` | `SENSOR_PIN` |
 |---|---|---|---|
@@ -281,7 +282,7 @@ Sonra ürünün kendi ayar sayfasında MQTT'yi şuna bağla: sunucu = alan adın
 
 ## 12. Kablosuz güncelleme (OTA) ve sertifika doğrulama
 
-`kombi_unit`, `oda_unit` ve `cihaz_unit` (Sonoff dahil) için geçerlidir. Pilli ünitede yoktur (uyanık kalma süresi pil harcar).
+`kombi_unit`, `oda_unit` ve `genel_unit` (Sonoff dahil) için geçerlidir. Pilli ünitede yoktur (uyanık kalma süresi pil harcar).
 
 ### 12.1 Kablosuz güncelleme (OTA)
 - İlk yüklemeyi yine kabloyla yaparsın. Ondan sonra yazılım güncellemesi Wi-Fi ile olur, cihazı sökmen gerekmez.

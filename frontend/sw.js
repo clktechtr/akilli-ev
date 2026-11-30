@@ -1,6 +1,6 @@
 // Basit servis calisani: uygulama kabugunu onbellekler, ag yoksa onbellekten acar.
 // API istekleri (farkli origin) hic onbelleklenmez.
-const CACHE = 'akilli-ev-v10';
+const CACHE = 'akilli-ev-v11';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'config.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => {

@@ -35,6 +35,12 @@
     ev1/oda/hedef    <-> "22.0" (retained)    ev1/kombi/durum, ev1/kombi/online <- (retained, sadece ekran icin)
 */
 
+#define AO_FW_VERSION   "2.1.0"
+#define AO_TYPE         "odapil"
+#define AO_DEFAULT_ID   "oda1"
+#define AO_DEFAULT_USER "oda"
+#define AO_NO_ARDUINO_OTA
+#define AO_PORTAL_MAX_S 300UL
 #include <ESP8266WiFi.h>
 #include <WiFiClientSecure.h>
 #include <PubSubClient.h>
@@ -49,53 +55,41 @@
 extern "C" {
 #include "user_interface.h"
 }
-
-#define SENSOR_DS18B20  0
-#define SENSOR_AHT10    1
-#define SENSOR_DHT11    2
+#include "akilli_ortak.h"
 
 #define BATT_NONE       0
 #define BATT_VCC        1     // ESP.getVcc(): pil dogrudan modulu besliyor, A0 bos
 #define BATT_DIVIDER    2     // A0'a bolucu ile bagli
+#ifndef BATT_MODE
+#define BATT_MODE BATT_VCC   // yukleyici/derleyici: 1 = 2xAA (VCC), 2 = 18650 + bolucu (A0)
+#endif
+#define SENSOR_DS18B20  0
+#define SENSOR_AHT10    1
+#define SENSOR_DHT11    2
+
 
 #define CHEM_ALKALINE_2S 0    // 2 x AA/AAA alkalin
 #define CHEM_LIION       1    // 1 x 18650 / Li-ion
 
-// ================== AYARLAR (BURAYI DEGISTIR) ==================
-#define WIFI_SSID        "WIFI_ADI"
-#define WIFI_PASS        "WIFI_SIFRE"
+// ================== AYARLAR ==================
+// Wi-Fi, sunucu, pinler, ekran ve pil kimyasi KURULUM SAYFASINDAN secilir (kodda degil).
+// Pil OLCUM yontemi (VCC / bolucu) derleme ayaridir: iki ayri yazilim dosyasi vardir (oda_pil, oda_pil_li).
+#define USE_TLS          false                // sunucuda TLS kurunca true yap (yalniz bulut baglantisi icin)
 
-#define MQTT_HOST        "evim.duckdns.org"   // yerel testte bilgisayarinin IP'si
-#define USE_TLS          false                // sunucuda TLS kurunca true yap
-#define MQTT_PORT        1883                 // TLS: 8883
-#define MQTT_USER        "oda"
-#define MQTT_PASS        "oda_sifre"
-#define DEVICE_ID        "oda1"
-#define EV_ID            "ev1"
+static int PIN_SDA = 4, PIN_SCL = 5, PIN_DS18B20 = 14, PIN_DHT = 2, PIN_BTN_UP = 12, PIN_BTN_DOWN = 13;
+static bool oledVar = true;
+#define HAS_DISPLAY oledVar
+static bool optLiion = false, optFast = true;
+static float optDivRatio = 4.3f, optAdcFull = 1.0f, optBattCal = 1.0f, optTxPower = 20.5f;
+#define BATT_CHEM        (optLiion ? CHEM_LIION : CHEM_ALKALINE_2S)
+#define BATT_DIV_RATIO   optDivRatio
+#define ADC_FULLSCALE_V  optAdcFull
+#define BATT_CAL         optBattCal
+#define TX_POWER_DBM     optTxPower
+#define USE_FAST_CONNECT optFast
 
-// ---- Pinler (GPIO numarasi) ----
-#define PIN_SDA          4     // OLED + AHT10 ortak
-#define PIN_SCL          5
-#define PIN_DS18B20      14
-#define PIN_DHT          2
-#define PIN_BTN_UP       12    // diger ucu GND (sadece dugme modunda kullanilir)
-#define PIN_BTN_DOWN     13
-
-#define HAS_DISPLAY      true  // OLED yoksa false
-#define USE_SH1106       true  // 1.3" icin true, 0.96" (SSD1306) icin false
-
-// ---- Pil ----
-#define BATT_MODE        BATT_VCC
-#define BATT_CHEM        CHEM_ALKALINE_2S
-#define BATT_DIV_RATIO   4.3f  // BATT_DIVIDER icin (R1+R2)/R2, ornek 330k + 100k = 4.3
-#define ADC_FULLSCALE_V  1.0f  // cilplak ESP-12'de A0 0-1 V. (NodeMCU'da 3.2)
-#define BATT_CAL         1.0f  // multimetreyle okudugun / gosterilen degeri carpan olarak yaz
-
-// ---- Uyku / olcum / Wi-Fi ----
 #define DEFAULT_SENSOR   SENSOR_DS18B20
 #define DEFAULT_IV_S     300    // panelden degisir (30-900 sn)
-#define USE_FAST_CONNECT true   // Wi-Fi bilgilerini RTC'de saklayip ~0,5 sn'de baglanir (en buyuk tasarruf)
-#define TX_POWER_DBM     20.5f  // router yakinsa 12-15'e dusurmek biraz tasarruf saglar
 #define RF_CAL_EVERY     100    // her N uyanista bir tam RF kalibrasyonu
 #define WIFI_TIMEOUT_MS  10000UL
 #define SETTINGS_WAIT_MS 1200UL // sunucudan ayar/hedef beklenen en uzun sure
@@ -120,11 +114,18 @@ ADC_MODE(ADC_VCC);
   #define DBG(...) do {} while (0)
 #endif
 
-#define T_SIC      EV_ID "/oda/sicaklik"
-#define T_HEDEF    EV_ID "/oda/hedef"
-#define T_AYAR     EV_ID "/oda/ayar"
-#define T_KDURUM   EV_ID "/kombi/durum"
-#define T_KONLINE  EV_ID "/kombi/online"
+static char T_SIC[40], T_HEDEF[40], T_AYAR[40], T_KDURUM[40], T_KONLINE[40], T_FW[40], T_FWDURUM[40];
+static char fwPending[240]; static bool fwPendingSet = false;
+#if BATT_MODE == BATT_VCC
+#define FWK "oda_pil"
+#else
+#define FWK "oda_pil_li"
+#endif
+static void buildTopics() {
+  aoTopic(T_SIC, sizeof(T_SIC), "oda/sicaklik"); aoTopic(T_HEDEF, sizeof(T_HEDEF), "oda/hedef"); aoTopic(T_AYAR, sizeof(T_AYAR), "oda/ayar");
+  aoTopic(T_KDURUM, sizeof(T_KDURUM), "kombi/durum"); aoTopic(T_KONLINE, sizeof(T_KONLINE), "kombi/online");
+  aoTopic(T_FW, sizeof(T_FW), "oda/fw"); aoTopic(T_FWDURUM, sizeof(T_FWDURUM), "oda/fwdurum");
+}
 
 static const char* const SENSOR_NAME[3] = {"ds18b20", "aht10", "dht11"};
 
@@ -135,19 +136,48 @@ static const char* const SENSOR_NAME[3] = {"ds18b20", "aht10", "dht11"};
 #endif
 PubSubClient mqtt(net);
 
-#if USE_SH1106
-  U8G2_SH1106_128X64_NONAME_F_HW_I2C u8g2(U8G2_R0, U8X8_PIN_NONE);
-#else
-  U8G2_SSD1306_128X64_NONAME_F_HW_I2C u8g2(U8G2_R0, U8X8_PIN_NONE);
-#endif
-
-OneWire oneWire(PIN_DS18B20);
+static U8G2* gOled = nullptr;
+#define u8g2 (*gOled)
+OneWire oneWire;
 DallasTemperature ds(&oneWire);
 Adafruit_AHTX0 aht;
-DHT dht(PIN_DHT, DHT11);
+static DHT* gDht = nullptr;
+#define dht (*gDht)
+
+static const AoOpt OPTS[] = {
+  AO_ODA_OPT_ROWS,
+  {"pil_kimya", "Pil turu", "alkalin2", "alkalin2|liion"},
+  {"bolucu",    "Bolucu orani (R1+R2)/R2, yalniz 18650 surumu", "4.3", nullptr},
+  {"adc_tam",   "A0 tam olcek gerilimi (V; cilplak ESP-12: 1.0)", "1.0", nullptr},
+  {"pil_kalibre","Pil okuma carpani (multimetre/ekran)", "1.0", nullptr},
+  {"hizli_wifi","Hizli Wi-Fi baglanma", "evet", "evet|hayir"},
+  {"tx_guc",    "Wi-Fi verici gucu (dBm, 10-20.5)", "20.5", nullptr},
+};
+static const AoPreset PRESETS[] = { AO_ODA_PRESET_ROWS };
+
+static void applyHardware() {
+  int v;
+  if (aoGoodPin(v = aoOptInt("sda", 4))) PIN_SDA = v;
+  if (aoGoodPin(v = aoOptInt("scl", 5))) PIN_SCL = v;
+  if (aoGoodPin(v = aoOptInt("ds_pin", 14))) PIN_DS18B20 = v;
+  if (aoGoodPin(v = aoOptInt("dht_pin", 2))) PIN_DHT = v;
+  if (aoGoodPin(v = aoOptInt("btn_ust", 12)) && v != 16) PIN_BTN_UP = v;
+  if (aoGoodPin(v = aoOptInt("btn_alt", 13)) && v != 16) PIN_BTN_DOWN = v;
+  oledVar = !aoOptIs("ekran", "yok");
+  gOled = aoOptIs("ekran", "ssd1306") ? (U8G2*)new U8G2_SSD1306_128X64_NONAME_F_HW_I2C(U8G2_R0, U8X8_PIN_NONE)
+                                      : (U8G2*)new U8G2_SH1106_128X64_NONAME_F_HW_I2C(U8G2_R0, U8X8_PIN_NONE);
+  oneWire.begin(PIN_DS18B20);
+  gDht = new DHT(PIN_DHT, DHT11);
+  optLiion = aoOptIs("pil_kimya", "liion");
+  optDivRatio = constrain(aoOptFloat("bolucu", 4.3f), 1.0f, 20.0f);
+  optAdcFull = constrain(aoOptFloat("adc_tam", 1.0f), 0.5f, 4.0f);
+  optBattCal = constrain(aoOptFloat("pil_kalibre", 1.0f), 0.5f, 1.5f);
+  optFast = !aoOptIs("hizli_wifi", "hayir");
+  optTxPower = constrain(aoOptFloat("tx_guc", 20.5f), 10.0f, 20.5f);
+}
 
 // ---------------------------------------------------------------- RTC bellegi (uykuda korunur)
-#define RTC_MAGIC   0x4F44410AUL
+#define RTC_MAGIC   0x4F44410BUL
 #define RTC_OFFSET  0           // 4 baytlik blok no (0-63 guvenli)
 
 struct RtcData {
@@ -167,6 +197,10 @@ struct RtcData {
   uint16_t failCount;           // arka arkaya basarisiz baglanti
   uint16_t pad1;
   uint32_t wakeCount;
+  uint8_t  rstCount;            // art arda RESET sayaci (3 = kurulum agi)
+  uint8_t  portalDone;          // baglanti sorununda kurulum agi bir kez acildi
+  uint16_t pad2;
+  uint32_t fwFail;              // basarisiz olan yazilim surumunun ozeti (tekrar denenmez)
 };
 static_assert(sizeof(RtcData) % 4 == 0, "RtcData boyutu 4'un kati olmali");
 static_assert(sizeof(RtcData) <= 256, "RtcData cok buyuk");
@@ -413,9 +447,9 @@ static bool wifiConnect() {
   bool fast = USE_FAST_CONNECT && rtc.wifiValid;
   if (fast) {
     WiFi.config(IPAddress(rtc.ip), IPAddress(rtc.gw), IPAddress(rtc.mask), IPAddress(rtc.dns));
-    WiFi.begin(WIFI_SSID, WIFI_PASS, rtc.channel, rtc.bssid, true);
+    WiFi.begin(cfg.ssid, cfg.pass, rtc.channel, rtc.bssid, true);
   } else {
-    WiFi.begin(WIFI_SSID, WIFI_PASS);
+    WiFi.begin(cfg.ssid, cfg.pass);
   }
 
   unsigned long start = millis();
@@ -449,7 +483,7 @@ static bool wifiConnect() {
 
 // ---------------------------------------------------------------- MQTT
 static bool resolveHost(IPAddress& ip) {
-  return WiFi.hostByName(MQTT_HOST, ip) == 1;
+  return WiFi.hostByName(cfg.host, ip) == 1;
 }
 
 static bool mqttConnect() {
@@ -460,21 +494,21 @@ static bool mqttConnect() {
   mqtt.setCallback(onMessage);
   mqtt.setBufferSize(384);
   mqtt.setSocketTimeout(5);
-  mqtt.setKeepAlive(15);
+  mqtt.setKeepAlive(60);
 
   IPAddress ip;
   bool cached = (rtc.mqttIp != 0);
   if (cached) ip = IPAddress(rtc.mqttIp);
   else if (!resolveHost(ip)) return false;
 
-  mqtt.setServer(ip, MQTT_PORT);
-  if (mqtt.connect(DEVICE_ID, MQTT_USER, MQTT_PASS)) { rtc.mqttIp = (uint32_t)ip; return true; }
+  mqtt.setServer(ip, cfg.port);
+  if (mqtt.connect(cfg.devId, cfg.user, cfg.mpass)) { rtc.mqttIp = (uint32_t)ip; return true; }
 
   if (cached) {                      // sunucunun IP'si degismis olabilir
     rtc.mqttIp = 0;
     if (!resolveHost(ip)) return false;
-    mqtt.setServer(ip, MQTT_PORT);
-    if (mqtt.connect(DEVICE_ID, MQTT_USER, MQTT_PASS)) { rtc.mqttIp = (uint32_t)ip; return true; }
+    mqtt.setServer(ip, cfg.port);
+    if (mqtt.connect(cfg.devId, cfg.user, cfg.mpass)) { rtc.mqttIp = (uint32_t)ip; return true; }
   }
   return false;
 }
@@ -485,6 +519,7 @@ static void onMessage(char* topic, byte* payload, unsigned int len) {
   memcpy(buf, payload, len);
   buf[len] = 0;
 
+  if (strcmp(topic, T_FW) == 0) { strcpy(fwPending, buf); fwPendingSet = true; return; }
   if (strcmp(topic, T_AYAR) == 0) {
     applyAyarJson(buf);
     gotAyar = true;
@@ -502,7 +537,7 @@ static void onMessage(char* topic, byte* payload, unsigned int len) {
 }
 
 static bool publishReading(float calT) {
-  char buf[200];
+  char buf[260];
   int n;
   if (measOk) {
     n = snprintf(buf, sizeof(buf), "{\"t\":%.2f,\"raw\":%.2f", calT, rawT);
@@ -512,7 +547,7 @@ static bool publishReading(float calT) {
   }
   n += snprintf(buf + n, sizeof(buf) - n, ",\"s\":\"%s\",\"iv\":%u", SENSOR_NAME[rtc.sensor], (unsigned)rtc.ivSec);
   if (battPct >= 0) n += snprintf(buf + n, sizeof(buf) - n, ",\"b\":%.2f,\"bp\":%d", battV, battPct);
-  snprintf(buf + n, sizeof(buf) - n, ",\"rssi\":%d}", (int)WiFi.RSSI());
+  snprintf(buf + n, sizeof(buf) - n, ",\"rssi\":%d,\"fw\":\"%s\",\"fwk\":\"" FWK "\"}", (int)WiFi.RSSI(), AO_FW_VERSION);
   return mqtt.publish(T_SIC, buf);
 }
 
@@ -601,6 +636,7 @@ static void interactiveSession() {
 }
 
 // ---------------------------------------------------------------- uyku
+static uint32_t sleepOverrideS = 0;
 static void goSleep() {
   if (mqtt.connected()) mqtt.disconnect();   // temiz kapanis: kalan veriyi gonderir
 
@@ -609,6 +645,7 @@ static void goSleep() {
   uint64_t us = (uint64_t)rtc.ivSec * mult * 1000000ULL;
   uint64_t spent = (uint64_t)millis() * 1000ULL;          // bu uyanista gecen sure
   us = (us > spent + 1000000ULL) ? (us - spent) : 1000000ULL;
+  if (sleepOverrideS) us = (uint64_t)sleepOverrideS * 1000000ULL;
   if (us > ESP.deepSleepMax()) us = ESP.deepSleepMax();
 
   rtc.wakeCount++;
@@ -617,6 +654,35 @@ static void goSleep() {
   bool fullCal = (rtc.wakeCount % RF_CAL_EVERY) == 0;
   ESP.deepSleep(us, fullCal ? WAKE_RF_DEFAULT : WAKE_RF_DISABLED);
   while (true) delay(10);
+}
+
+// ---------------------------------------------------------------- kurulum agi (pilli: kisa sureli, sonra uyku)
+static void pilPortal() {
+  aoPortalStop();                   // aoBegin radyo kapaliyken baslatmis olabilir: temiz ac
+  WiFi.forceSleepWake(); delay(1);
+  aoPortalStart(true);
+  if (oledVar) {
+    Wire.begin(PIN_SDA, PIN_SCL); u8g2.begin(); Wire.begin(PIN_SDA, PIN_SCL);
+    u8g2.clearBuffer(); u8g2.setFont(u8g2_font_6x10_tf);
+    u8g2.drawStr(0, 10, "KURULUM MODU"); u8g2.drawStr(0, 24, "Telefon Wi-Fi:"); u8g2.drawStr(0, 36, aoApNameStr());
+    u8g2.drawStr(0, 48, "sifre: " AO_AP_PASS); u8g2.drawStr(0, 60, "tarayici: 192.168.4.1");
+    u8g2.sendBuffer();
+  }
+  unsigned long t0 = millis();
+  while (aoPortalOn() && millis() - t0 < AO_PORTAL_MAX_S * 1000UL + 2000UL) { aoLoop(false); delay(2); }
+  aoPortalStop();
+  if (oledVar) u8g2.setPowerSave(1);
+}
+
+// Sunucudan gelen yazilim komutu (retained): uyaniklik sirasinda bir kez dener, basarisiz surumu tekrar denemez
+static void handleFwCommand() {
+  fwPendingSet = false;
+  char ver[24] = "";
+  if (!aoJsonStr(fwPending, "ver", ver, sizeof(ver)) || !ver[0] || strcmp(ver, AO_FW_VERSION) == 0) return;
+  uint32_t h = rtcCrc((const uint8_t*)ver, strlen(ver));
+  if (rtc.fwFail == h) return;
+  if (battPct >= 0 && battPct < 20) { mqtt.publish(T_FWDURUM, "atlandi: pil dusuk"); return; }
+  if (aoFwCommand(mqtt, T_FWDURUM, fwPending, nullptr) < 0) rtc.fwFail = h;
 }
 
 // ---------------------------------------------------------------- ana akis (her uyanista bir kez)
@@ -632,6 +698,23 @@ void setup() {
   if (!rtcLoad()) {                 // pil yeni takildi veya RTC bozuk: ayarlari flash'tan al
     rtcDefaults();
     loadFlashConfig();
+  }
+  // RESET'e 3 kez art arda (her biri 1,5 sn icinde) basmak = kurulum agi
+  bool forcePortal = false;
+  if (reason == REASON_EXT_SYS_RST) {
+    rtc.rstCount++; rtcSave();
+    if (rtc.rstCount >= 3) { rtc.rstCount = 0; rtcSave(); forcePortal = true; }
+    else { delay(1500); rtc.rstCount = 0; rtcSave(); }
+  }
+  aoOptsInit(OPTS, sizeof(OPTS) / sizeof(OPTS[0]), PRESETS, sizeof(PRESETS) / sizeof(PRESETS[0]));
+  aoBegin();                        // Wi-Fi/sunucu ve donanim secimi hafizadan (yoksa kurulum agi acilir)
+  applyHardware();
+  buildTopics();
+  if (forcePortal || !aoConfigured() || (rtc.failCount >= 12 && !rtc.portalDone)) {
+    if (rtc.failCount >= 12) rtc.portalDone = 1;
+    pilPortal();
+    if (!aoConfigured()) sleepOverrideS = 3600;   // hic kurulmadiysa pili bosaltma: saatte bir tekrar dene
+    goSleep();
   }
   interactive = HAS_DISPLAY && (reason == REASON_EXT_SYS_RST || reason == REASON_DEFAULT_RST);
   if (HAS_DISPLAY) {
@@ -670,9 +753,11 @@ void setup() {
     goSleep();
   }
   rtc.failCount = 0;
+  rtc.portalDone = 0;
 
   // 5) sunucudaki ayari (ve dugme modunda hedefi) al
   mqtt.subscribe(T_AYAR);
+  mqtt.subscribe(T_FW);
   if (interactive) {
     mqtt.subscribe(T_HEDEF);
     mqtt.subscribe(T_KDURUM);
@@ -698,6 +783,9 @@ void setup() {
     saveFlashConfig();
     DBG("ayar degisti: kaydedildi\n");
   }
+
+  // 7b) sunucudan yazilim guncelleme komutu varsa uygula (basarili olursa cihaz yeniden baslar)
+  if (fwPendingSet) handleFwCommand();
 
   // 8) dugme modu: ekran + hedef ayari
   if (interactive) interactiveSession();

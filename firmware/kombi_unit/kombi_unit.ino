@@ -46,7 +46,7 @@
 // Wi-Fi / sunucu / parola burada YOK: cihazin kurulum sayfasindan girilir (yukaridaki aciklama).
 // (Kendi cihazini kodla sabitlemek istersen: #define DEFAULT_WIFI_SSID "..", DEFAULT_WIFI_PASS, DEFAULT_MQTT_HOST,
 //  DEFAULT_MQTT_PASS, DEFAULT_OTA_PASS satirlarini buraya ekle. Ilk acilista hafizaya yazilir. Paylasilan .bin'de BOS birak.)
-#define AO_FW_VERSION    "2.0.0"
+#define AO_FW_VERSION    "2.1.0"
 #define AO_TYPE          "kombi"
 #define AO_DEFAULT_ID    "kombi1"
 #define AO_DEFAULT_USER  "kombi"

@@ -1320,7 +1320,9 @@ app.post('/api/alerts', auth, wrap((req, res) => {
 }));
 
 updater.register(app, { auth, adminOnly, wrap });
-firmware.register(app, { auth, adminOnly, wrap, httpErr, st, homeOf, pub });
+const nativeDevList = (home) => q.devList.all(home.id).map((r) => devices.get(r.id)).filter((d) => d && d.driver === 'native')
+  .map((d) => { const l = devLive.get(d.id) || {}; return { slug: d.slug, name: d.name, online: !!l.online, info: l.info || null }; });
+firmware.register(app, { auth, adminOnly, wrap, httpErr, st, homeOf, pub, nativeDevList });
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'Bulunamadı' }));
 

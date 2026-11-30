@@ -705,12 +705,12 @@ function setupText(s) {
   const L = [];
   const host = s.mqtt_host || '(sunucu adresin)';
   if (s.driver === 'native') {
-    L.push('Cihaz kodu (DEVICE_SLUG): ' + s.slug);
+    L.push('Cihaz kodu: ' + s.slug);
     L.push('MQTT sunucusu: ' + host + '  (port ' + s.mqtt_port + ' TLS, yerel testte 1883)');
     L.push('MQTT kullanıcı: ' + s.mqtt_user);
     L.push('MQTT parola: sunucudaki device-credentials.txt içinde');
     L.push('');
-    L.push('Bu bilgileri firmware/cihaz_unit/cihaz_unit.ino başındaki AYARLAR bölümüne yaz.');
+    L.push('Cihaza "Genel cihaz" yazılımını yükle (yükleyici uygulaması), sonra telefonla kurulum sayfasına bu bilgileri yaz.');
   } else {
     L.push('Cihazın MQTT ayarlarına şunları gir:');
     L.push('Sunucu: ' + host + '  Port: ' + s.mqtt_port + ' (TLS açık), yerel testte 1883');
@@ -766,7 +766,7 @@ function updateDriverUi() {
   $('#df-mqtt').hidden = !mq;
   $('#df-hint').textContent = mq
     ? 'Cihazı kendi ayar sayfasından bu sunucuya MQTT ile bağlaman gerekir. Eklemeden sonra bağlantı bilgilerini göstereceğim.'
-    : 'Eklenince bir "cihaz kodu" verilir. Bu kodu cihaz yazılımına (cihaz_unit.ino) yazman yeter.';
+    : 'Eklenince bir "cihaz kodu" verilir. Bu kodu cihazın kurulum sayfasındaki "Cihaz kodu" alanına yazman yeter (Genel cihaz yazılımı).';
   if (mq) renderPresetFields();
 }
 
@@ -920,14 +920,16 @@ async function fwLoad() {
 }
 
 async function fwSend(d) {
-  const warn = d.device === 'kombi' ? '\n\nKombi ünitesi güncellenirken röle kısa süre KAPANIR (bir dakikadan az).' : '';
+  const warn = d.device === 'kombi' ? '\n\nKombi ünitesi güncellenirken röle kısa süre KAPANIR (bir dakikadan az).'
+    : d.device.startsWith('cihaz:') ? '\n\nGüncellenirken röle kısa süre KAPANIR.'
+    : d.sleepy ? '\n\nPilli cihaz uyuyor: bir sonraki uyanışta (en fazla birkaç dakika) güncellenir, pil biraz harcanır.' : '';
   if (!confirm(d.label + ' güncellensin mi? (v' + (d.installed || '?') + ' → v' + d.available + ')' + warn)) return;
   const msg = $('#fw-msg');
   fwBusy = d.device;
   try {
     await api('/api/firmware/update', 'POST', { device: d.device, force: d.unknownInstalled });
   } catch (e) { fwBusy = null; msg.textContent = e.message; toast(e.message, true); return; }
-  msg.textContent = d.label + ' için komut gönderildi, indiriliyor...';
+  msg.textContent = d.label + (d.sleepy ? ' için komut bırakıldı; cihaz uyanınca indirecek (birkaç dakika sürebilir)...' : ' için komut gönderildi, indiriliyor...');
   const t0 = Date.now();
   clearInterval(fwWatch);
   fwWatch = setInterval(async () => {
@@ -941,7 +943,7 @@ async function fwSend(d) {
       clearInterval(fwWatch); fwBusy = null;
       msg.textContent = d.label + ': ' + row.status.text;
       toast('Güncelleme başarısız', true); fwLoad();
-    } else if (Date.now() - t0 > 3 * 60 * 1000) {
+    } else if (Date.now() - t0 > (d.sleepy ? 25 : 3) * 60 * 1000) {
       clearInterval(fwWatch); fwBusy = null;
       msg.textContent = 'Beklenen sürüm görünmedi. Cihaz yeniden başlamış olabilir; "Yenile"ye bas.';
       fwLoad();

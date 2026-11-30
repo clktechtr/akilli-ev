@@ -6,12 +6,29 @@ const $ = (id) => document.getElementById(id);
 // Cihaz turlerine ozel bilgiler (yazilim dosyalari YK.fw icinde gomulu)
 const DEVS = {
   oda: {
-    title: 'Oda ünitesi', desc: 'ESP-12 + OLED ekran + sıcaklık sensörü', minFlashKB: 4096,
+    title: 'Oda ünitesi', desc: 'ESP-12 + OLED + sıcaklık sensörü, prizden beslenir', minFlashKB: 4096,
     ap: 'AkilliEv-ODA-xxxx', user: 'oda', id: 'oda1',
+    hw: 'Ekran türü ve pinler: "Hazır profil" seç (varsayılan 1.3 inç SH1106). Sensör türünü panelden seçersin.',
   },
   kombi: {
     title: 'Kombi ünitesi', desc: 'ESP-01 + röle (balkon)', minFlashKB: 1024,
     ap: 'AkilliEv-KOMBI-xxxx', user: 'kombi', id: 'kombi1',
+    hw: 'Donanım ayarı yok (röle GPIO2 sabit).',
+  },
+  genel: {
+    title: 'Genel cihaz', desc: 'Priz / röle / sensör / OLED. Sonoff Basic, TH, Mini, ESP-01, ESP-12', minFlashKB: 1024,
+    ap: 'AkilliEv-CIHAZ-xxxx', user: 'cihaz', id: 'panelde Cihaz ekle ile verilen kod (örn. priz1)',
+    hw: '"Donanım" bölümünde HAZIR PROFİL seç (Sonoff Basic, ESP-01 + röle...) veya röle/buton/sensör/ekran pinlerini kendin yaz.',
+  },
+  oda_pil: {
+    title: 'Pilli oda ünitesi (2×AA)', desc: 'ESP-12 çıplak modül, derin uyku, 2 alkalin pil doğrudan', minFlashKB: 4096,
+    ap: 'AkilliEv-ODAPIL-xxxx', user: 'oda', id: 'oda1',
+    hw: 'Pil türü "alkalin2". Ekran ve pinler için hazır profil seç. Kurulum ağını açmak için RESET\'e 3 kez hızlıca bas.',
+  },
+  oda_pil_li: {
+    title: 'Pilli oda ünitesi (18650)', desc: 'ESP-12, 18650 Li-ion + LDO, A0 bölücü ile pil ölçümü', minFlashKB: 4096,
+    ap: 'AkilliEv-ODAPIL-xxxx', user: 'oda', id: 'oda1',
+    hw: 'Pil türü "liion", bölücü oranını yaz (330k+100k = 4.3). Kurulum ağı için RESET\'e 3 kez hızlıca bas.',
   },
 };
 
@@ -81,7 +98,8 @@ function degerleriYaz() {
     ['Sunucu portu', '1883'],
     ['MQTT kullanıcı', esc(d.user)],
     ['MQTT parola', `<b>${esc(d.user)}</b> satırındaki parola (device-credentials.txt)`],
-    ['Cihaz kodu / Ev kodu', `${esc(d.id)} / ev1 (dokunma)`],
+    ['Cihaz kodu / Ev kodu', `${esc(d.id)} / ev1 (ev kodunu değiştirme)`],
+    ['Donanım bölümü', esc(d.hw)],
   ];
   $('degerler').innerHTML = rows.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
   $('apAd').textContent = d.ap;
@@ -125,7 +143,7 @@ async function yukle() {
     durum('Cihaza bağlanılıyor... (yükleme modunda olmalı)');
     const chip = await loader.main();
     log('Çip: ' + chip);
-    if (!/ESP8266/i.test(chip)) throw new Error('Bu bir ESP8266 değil (' + chip + '). Oda ve kombi ünitesi ESP8266 kullanır.');
+    if (!/ESP8266/i.test(chip)) throw new Error('Bu bir ESP8266 değil (' + chip + '). Bu yazılımlar ESP8266 / ESP8285 içindir (ESP32 için ayrı yazılım gerekir).');
 
     let sizeTxt = null;
     try { sizeTxt = await loader.detectFlashSize(); } catch { /* yoksay */ }

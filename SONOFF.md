@@ -23,14 +23,11 @@ Hazır Sonoff'un kendi yazılımı eWeLink bulutuna bağlanır. Bu sistemde kull
 
 ## Yol A (önerilen, ev sunucusu gerekmez): Bizim firmware'i Sonoff'a yükle
 
-Bizim `cihaz_unit.ino` TLS ile doğrudan bulut sunucuya bağlanır. Evde ek cihaz gerekmez.
+Bizim Genel cihaz yazılımı (`genel_unit`) Sonoff'a hazır profille yüklenir; evdeki TX6'ya bağlanır (bulut için TLS derleme ayarı gerekir). Evde ek cihaz gerekmez.
 
 1. Panel → Cihazlar → **+ Cihaz ekle** → "Kendi yaptığım". Ad ver, tür: Röle (TH için "Röle + Sensör"). **Cihaz kodunu** not et.
-2. `firmware/cihaz_unit/cihaz_unit.ino` aç, ayarla:
-   - Wi-Fi bilgileri, `MQTT_HOST` (alan adın), `USE_TLS true`, `MQTT_PORT 8883`, `MQTT_PASS` (`cihaz` parolası), `DEVICE_SLUG` (cihaz kodu)
-   - `BOARD`: `BOARD_SONOFF_BASIC`, `BOARD_SONOFF_MINI` veya `BOARD_SONOFF_TH`
-   - TH için `SENSOR_TYPE`: `SENSOR_DS18B20` veya `SENSOR_DHT22` (AM2301). Basic ve Mini'de `SENSOR_NONE` bırak.
-3. Arduino IDE kart ayarı: **Generic ESP8285 Module**, Flash Size **1MB (FS:none)**, Flash Mode **DOUT**.
+2. Yükleyici uygulamasıyla **Genel cihaz** yazılımını yükle (dosya DOUT modunda derlidir, Sonoff'ta çalışır). Sonoff'u yükleme moduna almak için aşağıdaki seri bağlantıyı kullan.
+3. Telefonla `AkilliEv-CIHAZ-xxxx` ağına bağlan, `192.168.4.1`: Wi-Fi, sunucu, cihaz kodu ve **Donanım > Hazır profil**: "Sonoff Basic", "Sonoff Mini" veya "Sonoff TH10/TH16 (DS18B20 veya AM2301)".
 4. Yükleme yöntemi (hangisi mümkünse):
    - **Seri (en garantisi):** Cihazı şebekeden çıkar, kapağı aç. Basic ve TH'de 4 pinli sıra var: 3V3, RX, TX, GND (GND'den 3V3'e doğru kontrol et, kart üzerinde yazar). USB-TTL: 3V3→3V3, GND→GND, TX→RX, RX→TX. Cihazın düğmesini **basılı tutarak** USB-TTL'i bilgisayara tak, 2 sn sonra bırak, yükle. Mini'de pinler lehim noktasıdır, GPIO0 ve 3V3/GND/TX/RX pedlerine kablo lehimle.
    - **Wi-Fi ile (DIY modu, yalnızca Basic R3, Mini, Mini R2 gibi modellerde):** Sonoff'un DIY modu ve OTA kilidi açma adımları [Tasmota belgesinde](https://tasmota.github.io/docs/Sonoff-DIY) anlatılıyor. Orada Tasmota yerine bizim `.bin` dosyamızı (Arduino IDE → Taslak → Derlenmiş ikili dosyayı dışa aktar) kullanırsın. Dosya 508 KB sınırının altında olmalı: bizimki TLS ile bile yaklaşık 350 KB. Yeni eWeLink sürümlerinde yöntem değişmiş olabilir, çalışmazsa seri yükleme yap.

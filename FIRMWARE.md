@@ -76,5 +76,34 @@ Bkz. SORUN-GIDERME.md → "Cihaz yazılımı v2.0".
 - Ortak kod: `firmware/ortak/akilli_ortak.h` (kopyaları taslak klasörlerinde). Değiştirince `bash firmware/ortak-esitle.sh`.
 - Paylaşılabilir `.bin` üretmek: `bash firmware/build-bin.sh` (arduino-cli gerekir) → `firmware/bin/` ve `manifest.json`.
 - Kodla sabitlemek istersen `DEFAULT_WIFI_SSID`, `DEFAULT_WIFI_PASS`, `DEFAULT_MQTT_HOST`, `DEFAULT_MQTT_PASS`, `DEFAULT_OTA_PASS` tanımla; ilk açılışta hafızaya yazılır. **Paylaşılan `.bin`'e asla koyma.**
-- `oda_unit_pil` ve `cihaz_unit` henüz eski yöntemle (koda yazılır) çalışır, v2.0'a taşınmadı.
+- Tüm yazılımlar (oda, kombi, genel cihaz, pilli oda) aynı ortak kodu kullanır; sürüm 2.1.0.
 - Kurulum ağı parolası şimdilik herkes için aynı (`akilliev1`). Üründe cihaza özel parola gerekir.
+
+## 9. Cihaz türleri ve donanım ayarı (v2.1)
+
+Donanım (pin, sensör, ekran, pil türü) **koda yazılmaz**, cihazın kurulum sayfasındaki **"Donanım"** bölümünden seçilir. Wi-Fi ve sunucu bilgisiyle birlikte cihazın hafızasında durur.
+
+| Yazılım | Ne için | Yükleyicide | Donanım bölümünde seçilenler |
+|---|---|---|---|
+| Oda ünitesi | Prizden beslenen oda ölçer + ekran | Oda ünitesi | ekran (SH1106/SSD1306/yok), SDA/SCL, DS18B20/DHT pini, buton pinleri. Sensör türünü panelden seçersin |
+| Kombi ünitesi | Röle + termostat (balkon) | Kombi ünitesi | yok (güvenlik için sabit) |
+| Genel cihaz | Priz, röle, Sonoff, sensör, OLED | Genel cihaz | röle pini ve tipi, açılış durumu, otomatik kapanma, buton, duvar anahtarı, LED, sensör (DS18B20, DHT11/22, AHT10, SHT3x), ekran, ölçüm aralığı, sıcaklık düzeltmesi |
+| Pilli oda (2×AA) | Derin uykulu oda ölçer | Pilli oda ünitesi (2×AA) | oda ünitesiyle aynı + pil türü, Wi-Fi gücü, hızlı bağlanma |
+| Pilli oda (18650) | Aynısı, Li-ion + bölücü | Pilli oda ünitesi (18650) | yukarıdakiler + bölücü oranı, A0 tam ölçek, pil okuma çarpanı |
+
+**Hazır profiller:** Donanım bölümünün başındaki "Hazır profil" listesinden seçince alanlar otomatik dolar (Sonoff Basic / TH10-16 / Mini, ESP-01 + röle, ESP-12 + AHT10, OLED'li ünite...). Sonra istediğin alanı elle değiştirip **Kaydet**.
+
+**Pil ölçüm yöntemi** (2×AA doğrudan mı, 18650 + bölücü mü) çipin ADC ayarı olduğundan iki ayrı yazılım dosyasıdır; geri kalan her şey kurulum sayfasındadır.
+
+### Kurulum sayfasını sonradan açmak
+- **Oda, kombi, genel cihaz:** enerjiyi **3 kez art arda hızlıca aç-kapa** (her biri 8 sn'den kısa). Kurulum ağı 15 dk açılır. Genel cihazda butonu **6 sn basılı tutmak** da açar.
+- **Pilli oda:** **RESET'e 3 kez hızlıca bas** (her biri 1,5 sn içinde). Ağ 5 dk açık kalır, sonra uyur. Pil ayarlanmamışsa saatte bir kez 5 dk açılır. Wi-Fi 12 uyanış boyunca gelmezse bir kez kendiliğinden açılır.
+
+### Pilli cihazın panelden güncellenmesi
+Pilli cihaz uykuda olduğundan komut **saklı bırakılır**, cihaz bir sonraki uyanışında (en çok ölçüm aralığı kadar sonra) indirir. Pil %20'nin altındaysa atlar. Güncelleme başarısız olursa aynı sürümü tekrar denemez (pili korur), bir sonraki sürümde yeniden dener.
+
+### Genel cihaz MQTT
+`ev1/cihaz/<kod>/{komut,durum,olcum,online,bilgi,fw,fwdurum}`. Panelde "Kendi yaptığım" cihaz eklerken verilen kod, kurulum sayfasındaki "Cihaz kodu" ile aynı olmalı. Cihaz kendi sürümünü `bilgi` konusunda bildirir; panelde Ayarlar > Cihaz yazılımı listesinde görünür ve güncellenir.
+
+### Henüz yok (ürün gamı için sıradaki işler)
+Enerji ölçer (BL0942, CSE7766, HLW8012), çift röle/panjur, dimmer, kapı/su kaçak kontağı, mmWave/ışık sensörü, ESP32 / ESP32-C3 / C6 yazılımları. Ayrıntı: URUN-GAMI.md.

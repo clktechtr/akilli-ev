@@ -46,10 +46,11 @@
 //   Panelden yazilim guncelleme: Ayarlar > Cihaz yazilimi.
 // (Kodla sabitlemek istersen DEFAULT_WIFI_SSID, DEFAULT_WIFI_PASS, DEFAULT_MQTT_HOST, DEFAULT_MQTT_PASS, DEFAULT_OTA_PASS tanimla;
 //  ilk acilista hafizaya yazilir. Paylasilan .bin'de BOS birak.)
-#define AO_FW_VERSION    "2.0.0"
+#define AO_FW_VERSION    "2.1.0"
 #define AO_TYPE          "oda"
 #define AO_DEFAULT_ID    "oda1"
 #define AO_DEFAULT_USER  "oda"
+#define AO_RAPID_BOOT
 
 #define USE_TLS          false                // yalniz bulut (internet) uzerinden dogrudan baglanti icin; ev ici TX6 icin false
 #define TLS_VERIFY       false                // true: sunucu sertifikasi dogrulanir (ca_isrg.h ayni klasorde, saat NTP'den alinir)
@@ -57,12 +58,8 @@
 
 // ---- Pinler (GPIO numarasi). Adaptor kartinda D-pin etiketleri farkli olabilir! ----
 //   NodeMCU/Wemos etiketleri: D1=GPIO5, D2=GPIO4, D5=GPIO14, D6=GPIO12, D7=GPIO13, D4=GPIO2
-#define PIN_SDA          4     // OLED + AHT10 ortak
-#define PIN_SCL          5
-#define PIN_DS18B20      14
-#define PIN_DHT          2
-#define PIN_BTN_UP       12    // diger ucu GND
-#define PIN_BTN_DOWN     13    // diger ucu GND
+// Pinler ve ekran turu kurulum sayfasindan secilir (Donanim bolumu); asagidakiler varsayilandir.
+static int PIN_SDA = 4, PIN_SCL = 5, PIN_DS18B20 = 14, PIN_DHT = 2, PIN_BTN_UP = 12, PIN_BTN_DOWN = 13;
 
 // ---- Baslangic sensoru: "ds18b20", "aht10" veya "dht11" ----
 //   Sunucuya baglaninca panelden (Ayarlar > Aktif sensor) secilen sensor bunun yerine gecer.
@@ -70,7 +67,6 @@
 #define DEFAULT_SENSOR   "ds18b20"
 
 // ---- OLED tipi: 1.3" (SH1106) icin true, 0.96" (SSD1306) icin false ----
-#define USE_SH1106       true
 
 // ---- Davranis ----
 #define TARGET_MIN        5.0f
@@ -148,16 +144,19 @@ static bool fwPendingSet = false;
 #endif
 PubSubClient mqtt(net);
 
-#if USE_SH1106
-  U8G2_SH1106_128X64_NONAME_F_HW_I2C u8g2(U8G2_R0, U8X8_PIN_NONE);
-#else
-  U8G2_SSD1306_128X64_NONAME_F_HW_I2C u8g2(U8G2_R0, U8X8_PIN_NONE);
-#endif
+static U8G2* gOled = nullptr;
+#define u8g2 (*gOled)
+static bool oledVar = true;
 
-OneWire oneWire(PIN_DS18B20);
+OneWire oneWire;
 DallasTemperature ds(&oneWire);
 Adafruit_AHTX0 aht;
-DHT dht(PIN_DHT, DHT11);
+static DHT* gDht = nullptr;
+#define dht (*gDht)
+
+static const AoOpt OPTS[] = { AO_ODA_OPT_ROWS };
+static const AoPreset PRESETS[] = { AO_ODA_PRESET_ROWS };
+
 
 // ---------------------------------------------------------------- durum
 struct Ayar {
@@ -170,8 +169,25 @@ struct Ayar {
 };
 Ayar ayar = {DEFAULT_SENSOR, 0.0f, 1.0f, 0.3f, "auto", 21.0f};
 
-Btn btnUp   = {PIN_BTN_UP,   false, 0, 0};
-Btn btnDown = {PIN_BTN_DOWN, false, 0, 0};
+Btn btnUp   = {12, false, 0, 0};
+Btn btnDown = {13, false, 0, 0};
+
+static void applyHardware() {
+  int v;
+  if (aoGoodPin(v = aoOptInt("sda", 4))) PIN_SDA = v;
+  if (aoGoodPin(v = aoOptInt("scl", 5))) PIN_SCL = v;
+  if (aoGoodPin(v = aoOptInt("ds_pin", 14))) PIN_DS18B20 = v;
+  if (aoGoodPin(v = aoOptInt("dht_pin", 2))) PIN_DHT = v;
+  if (aoGoodPin(v = aoOptInt("btn_ust", 12)) && v != 16) PIN_BTN_UP = v;
+  if (aoGoodPin(v = aoOptInt("btn_alt", 13)) && v != 16) PIN_BTN_DOWN = v;
+  oledVar = !aoOptIs("ekran", "yok");
+  gOled = aoOptIs("ekran", "ssd1306") ? (U8G2*)new U8G2_SSD1306_128X64_NONAME_F_HW_I2C(U8G2_R0, U8X8_PIN_NONE)
+                                      : (U8G2*)new U8G2_SH1106_128X64_NONAME_F_HW_I2C(U8G2_R0, U8X8_PIN_NONE);
+  oneWire.begin(PIN_DS18B20);
+  gDht = new DHT(PIN_DHT, DHT11);
+  btnUp.pin = PIN_BTN_UP;
+  btnDown.pin = PIN_BTN_DOWN;
+}
 
 float ringT[AVG_N];
 uint8_t ringCount = 0, ringIdx = 0;
@@ -528,6 +544,10 @@ void setup() {
   Serial.println();
   Serial.println(F("Oda unitesi basliyor"));
 
+  aoOptsInit(OPTS, sizeof(OPTS) / sizeof(OPTS[0]), PRESETS, sizeof(PRESETS) / sizeof(PRESETS[0]));
+  aoBegin();                              // ayarlari ve donanim secimini hafizadan oku (yoksa kurulum agini ac)
+  applyHardware();
+
   pinMode(PIN_BTN_UP, INPUT_PULLUP);
   pinMode(PIN_BTN_DOWN, INPUT_PULLUP);
 
@@ -552,7 +572,6 @@ void setup() {
 #endif
   net.setBufferSizes(512, 512);
 #endif
-  aoBegin();                              // ayarlari hafizadan oku (yoksa kurulum agini ac)
   buildTopics();
   Serial.printf("Oda v%s  kod=%s  sunucu=%s:%d  kurulum=%s\n", AO_FW_VERSION, cfg.devId, cfg.host, cfg.port, aoConfigured() ? "tamam" : "YOK (kurulum agi acik)");
   mqtt.setServer(cfg.host, cfg.port);

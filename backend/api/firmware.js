@@ -62,7 +62,7 @@ function ensureAcl() {
   });
 }
 
-function register(app, { auth, adminOnly, wrap, httpErr, st, homeOf, pub }) {
+function register(app, { auth, adminOnly, wrap, httpErr, st, homeOf, pub, nativeDevList }) {
   setTimeout(ensureAcl, 4000);
 
   // Cihazlar icin indirme (kimliksiz). Yalnizca manifest'te adi gecen dosyalar.
@@ -75,55 +75,77 @@ function register(app, { auth, adminOnly, wrap, httpErr, st, homeOf, pub }) {
     fs.createReadStream(fi.p).pipe(res);
   });
 
+  // Satir: oda / kombi (sabit) ve her "kendi yaptigim" cihaz (cihaz:<kod>)
   function deviceRow(home, dev, man) {
     const T = st(home.prefix).topics;
     const val = (k) => (T[k] ? T[k].v : null);
-    let installed = null;
+    let installed = null, fwk = null;
+    let label = dev === 'oda' ? 'Oda ünitesi' : dev === 'kombi' ? 'Kombi ünitesi' : dev;
+    let online = false, statusKey = `${dev}/fwdurum`, manKey = dev;
     try {
-      const src = dev === 'oda' ? val('oda/sicaklik') : val('kombi/bilgi');
-      if (src) installed = verOf(JSON.parse(src).fw);
+      if (dev === 'oda' || dev === 'kombi') {
+        const src = dev === 'oda' ? val('oda/sicaklik') : val('kombi/bilgi');
+        if (src) { const j = JSON.parse(src); installed = verOf(j.fw); fwk = j.fwk || null; }
+        online = val(`${dev}/online`) === 'online';
+      } else {
+        const slug = dev.slice(6);
+        const nd = nativeDevList(home).find((d) => d.slug === slug);
+        if (nd) { label = nd.name; online = nd.online; if (nd.info) { installed = verOf(nd.info.fw); fwk = nd.info.fwk || null; } }
+        statusKey = `cihaz/${slug}/fwdurum`;
+      }
     } catch { /* yoksay */ }
-    const online = val(`${dev}/online`) === 'online';
-    const m = (man && man[dev]) || null;
+    if (dev.startsWith('cihaz:')) manKey = 'genel';
+    else if (fwk && man && man[fwk]) manKey = fwk;
+    const sleepy = /^oda_pil/.test(manKey);          // pilli cihaz: komut bir sonraki uyanista uygulanir
+    const m = (man && man[manKey]) || null;
     const fi = m ? fileInfo(m.file) : null;
     const available = m && fi ? verOf(m.version) : null;
-    const fwd = T[`${dev}/fwdurum`];
+    const fwd = T[statusKey];
+    // pilli cihaz uykuda "cevrimdisi" gorunmez: son olcum geldiyse canli say
+    if (sleepy && !online && T['oda/sicaklik'] && Date.now() - T['oda/sicaklik'].ts < 30 * 60 * 1000) online = true;
     return {
       device: dev,
-      label: (m && m.label) || (dev === 'oda' ? 'Oda ünitesi' : 'Kombi ünitesi'),
-      online, installed, available,
+      label: dev.startsWith('cihaz:') ? `${label} (genel cihaz)` : (sleepy ? ((m && m.label) || label) : label),
+      online, installed, available, sleepy,
       updateAvailable: !!(available && installed && available !== installed),
       unknownInstalled: !installed,
       notes: (m && m.notes) || '',
       status: fwd ? { text: fwd.v, ageSec: Math.round((Date.now() - fwd.ts) / 1000) } : null,
       relay: dev === 'kombi' ? val('kombi/durum') : null,
+      _manKey: manKey,
     };
   }
+  const allDevices = (home) => [...DEVICES, ...nativeDevList(home).map((d) => `cihaz:${d.slug}`)];
 
   app.get('/api/firmware', auth, adminOnly, wrap((req, res) => {
     const home = homeOf(req);
     const man = readManifest();
-    res.json({ devices: DEVICES.map((d) => deviceRow(home, d, man)), hasFiles: DEVICES.some((d) => man[d] && fileInfo(man[d].file)) });
+    const rows = allDevices(home).map((d) => { const r = deviceRow(home, d, man); delete r._manKey; return r; });
+    // kendi yaptigin cihazlar yalnizca yeni yazilimi (surum bildiren) ise listelenir
+    res.json({ devices: rows.filter((r) => r.installed || r.device === 'oda' || r.device === 'kombi'),
+      hasFiles: Object.values(man).some((m) => m && fileInfo(m.file)) });
   }));
 
   app.post('/api/firmware/update', auth, adminOnly, wrap((req, res) => {
     const home = homeOf(req);
     const dev = req.body && req.body.device;
-    if (!DEVICES.includes(dev)) throw httpErr(400, 'Geçersiz cihaz');
+    if (!allDevices(home).includes(dev)) throw httpErr(400, 'Geçersiz cihaz');
     const man = readManifest();
-    const m = man[dev];
+    const row = deviceRow(home, dev, man);
+    const m = man[row._manKey];
     const fi = m ? fileInfo(m.file) : null;
     if (!m || !fi) throw httpErr(404, 'Bu cihaz için yazılım dosyası yok');
-    const T = st(home.prefix).topics;
-    if (!T[`${dev}/online`] || T[`${dev}/online`].v !== 'online') throw httpErr(409, 'Cihaz çevrimdışı, güncelleme gönderilemedi');
+    if (!row.online && !row.sleepy) throw httpErr(409, 'Cihaz çevrimdışı, güncelleme gönderilemedi');
     const host = String(process.env.FW_HOST || req.get('host') || '').trim();
     if (!/^[A-Za-z0-9.-]+(:\d{1,5})?$/.test(host)) throw httpErr(400, 'Sunucu adresi belirlenemedi (FW_HOST ayarla)');
     const url = `http://${host}/fw/${m.file}`;
     const ver = verOf(m.version) || '';
-    const force = !!(req.body && req.body.force);
-    pub(home.prefix, `${dev}/fw`, JSON.stringify({ url, ver, ...(force ? { force: 1 } : {}) }), false);
-    console.log(`[yazilim] ${dev} icin guncelleme komutu: ${url} (v${ver})`);
-    res.json({ sent: true, url, version: ver });
+    const force = !!(req.body && req.body.force) && !row.sleepy;
+    const topic = dev.startsWith('cihaz:') ? `cihaz/${dev.slice(6)}/fw` : `${dev}/fw`;
+    // pilli cihaz uykuda: komut saklanir (retained), cihaz uyaninca alir
+    pub(home.prefix, topic, JSON.stringify({ url, ver, ...(force ? { force: 1 } : {}) }), row.sleepy);
+    console.log(`[yazilim] ${dev} icin guncelleme komutu: ${url} (v${ver})${row.sleepy ? ' [uyanista]' : ''}`);
+    res.json({ sent: true, url, version: ver, sleepy: row.sleepy });
   }));
 }
 

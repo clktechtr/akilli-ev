@@ -2,6 +2,14 @@
 
 Her sürüm "## sürüm - tarih" başlığıyla başlar. Panelde "Güncelle" ekranında, kurulu sürümden yeni olan bölümler gösterilir.
 
+## 1.4.0 - 2026-11-30
+- Tüm cihaz yazılımları yeni sisteme taşındı (v2.1): **Genel cihaz** (priz, röle, Sonoff Basic/TH/Mini, ESP-01, sensör, OLED) ve **Pilli oda ünitesi** (2×AA ve 18650 sürümleri). Wi-Fi/sunucu bilgisi artık kodda değil, telefondaki kurulum sayfasında.
+- **Donanım ayarı kurulum sayfasından:** röle/buton/LED/sensör pinleri, sensör türü (DS18B20, DHT11/22, AHT10, SHT3x), OLED türü (SH1106/SSD1306), pil türü. Sonoff ve ESP-01 için hazır profiller.
+- Enerjiyi 3 kez hızlıca aç-kapa (pilli ünitede RESET'e 3 kez bas) ile kurulum sayfasını istediğin zaman açabilirsin.
+- Panelden güncelleme artık genel cihazları ve pilli oda ünitesini de kapsıyor (pilli ünite uyanınca günceller).
+- Yükleyici uygulaması 5 yazılım içerir. Yeni belge: URUN-GAMI.md (PDF portföyü ile karşılaştırma ve yol haritası).
+- Oda, kombi yazılımları 2.1.0: kurulum sayfasına hızlı açma ve (oda için) pin/ekran seçimi eklendi. Panelde Ayarlar > Cihaz yazılımı'ndan güncelle, önce oda ünitesinde dene.
+
 ## 1.3.0 - 2026-11-29
 - Cihaz yükleyici uygulaması (`yukleyici.html`): Arduino IDE olmadan oda veya kombi ünitesine temel yazılımı tarayıcıdan (Chrome/Edge) yükler. Panelde Ayarlar > Cihaz yazılımı'ndan indirilir. Yazılım dosyaları içinde gömülüdür, internet gerekmez.
 - Yükleme sonrası kurulum adımları (telefonla Wi-Fi/sunucu ayarı) yükleyicide gösterilir.

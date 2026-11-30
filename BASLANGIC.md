@@ -476,12 +476,12 @@ Yeniden yükle (kablosuz güncelleme açıksa Port menüsünden ağ cihazını s
 
 ---
 
-## Aşama 8: Kendi priz/röle/sensör cihazın (`cihaz_unit`)
+## Aşama 8: Kendi priz/röle/sensör cihazın (Genel cihaz)
 
 **Yap:**
 1. Panel → **Cihazlar → + Cihaz ekle** → Kendi yaptığım. Ad (örn. "Salon prizi"), tür **Röle/Priz** → Ekle. Panel bir **cihaz kodu** verir (örn. `salon-prizi`).
-2. `firmware/cihaz_unit/cihaz_unit.ino` aç. AYARLAR: Wi-Fi, `MQTT_HOST`, `MQTT_USER "cihaz"`, `MQTT_PASS` = **cihaz** parolası, **`DEVICE_SLUG` = panelin verdiği kod (birebir)**, pinler, sensör türü.
-3. Kart: ESP-01 ise Generic ESP8266 / 1MB (FS:none OTA:~502KB). Yükle.
+2. Cihaza **yükleyici uygulamasıyla** "Genel cihaz" yazılımını yükle (Arduino IDE gerekmez, YUKLEYICI.md).
+3. Telefonla `AkilliEv-CIHAZ-xxxx` ağına bağlan (şifre `akilliev1`), `192.168.4.1`: Wi-Fi, sunucu, MQTT kullanıcı **cihaz** + parolası, **Cihaz kodu = panelin verdiği kod (birebir)**. **Donanım** bölümünde hazır profil seç (Sonoff Basic, ESP-01 + röle...) veya pinleri yaz. Kaydet.
 
 **Göreceksin:** Panelde kart "çevrimiçi", **Aç/Kapat** düğmesi rölenin tık sesini verir. Kartta 30 dk/1 sa/2 sa/4 sa zamanlayıcı düğmeleri var.
 
@@ -497,9 +497,9 @@ Yeniden yükle (kablosuz güncelleme açıksa Port menüsünden ağ cihazını s
 
 ## Aşama 10: Pilli oda ünitesi
 
-`firmware/oda_unit_pil/oda_unit_pil.ino`. Aşama 4 prizli ünite çalıştıktan sonra yap. Bağlantı ve pil seçimi için DONANIM.md bölüm 7 ve README bölüm 11. Kart: Generic ESP8266, Flash Size **4MB (FS:2MB OTA:~1019KB)**.
+Yükleyiciden "Pilli oda ünitesi" (2×AA için ilki, 18650 için ikincisi). Wi-Fi ve donanım ayarı telefondan yapılır. Aşama 4 prizli ünite çalıştıktan sonra yap. Bağlantı ve pil seçimi için DONANIM.md bölüm 7 ve README bölüm 11. Çıplak ESP-12 (4MB) gerekir.
 
-**Önemli:** GPIO16→RST teli yükleme sırasında **çıkarılır**, yükleme bitince takılır. İlk denemede `SERIAL_DEBUG true` kalsın.
+**Önemli:** GPIO16→RST teli yükleme sırasında **çıkarılır**, yükleme bitince takılır. Kurulum ağını açmak için RESET'e 3 kez hızlıca bas.
 
 **Göreceksin (Seri Monitör):**
 ```
