@@ -330,6 +330,13 @@ Başka bir hata görürsen, Termux ekranının **fotoğrafını veya yazısını
 
 Kodu sen değiştirmezsin; yeni özellikler GitHub'daki depoya gelir, TX6 oradan kendini günceller.
 
+### 14.0 EN KOLAY YOL (depo herkese açıksa, anahtar/yapıştırma yok)
+GitHub'da depoyu **herkese açık** yap (depo → Settings → en altta Danger Zone → Change visibility → Public; içinde parola/anahtar yok). Sonra TX6 Termux'ta tek satır yaz:
+```
+curl -fsSL https://raw.githubusercontent.com/clktechtr/akilli-ev/main/tx6/ilk-guncelle.sh | bash
+```
+Bu komut indirir, uygular ve depo ayarını kendisi yazar. Bittikten sonra panelden güncelleme anahtarsız çalışır. Aşağıdaki 14.1 ve 14.2 yalnızca özel depo için gerekir.
+
 ### 14.1 Tek seferlik kurulum (güncelleme sistemini ilk kez almak)
 Elinde bu sürümün (1.1.0 veya üstü) zip'i olmalı. TX6'da Termux'ta (zip'i `~/akilli-ev-yeni.zip` olarak koyduğunu varsay; eski yöntemle, `http.server` + `curl`, getirebilirsin):
 
