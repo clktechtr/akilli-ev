@@ -261,6 +261,8 @@ Panelin sağlıklı açılıp açılmadığını bilgisayardan da deneyebilirsin
    ```
 4. **Test:** TX6'nın fişini çek, tak. 2-3 dakika bekle. Termux'u aç, `bash tx6/durum.sh` yaz. Hepsi `calisiyor` ise tamam.
 
+Açılışta ne olduğunu görmek için: `cat ~/akilli-ev/logs/boot.log` (ağ bekleme süresi ve başlatma kaydı yazar).
+
 **Olmazsa:** TX6 açıldığında Android bir uygulamayı otomatik başlatmayı kısıtlıyor olabilir. Termux:Boot için de pil optimizasyonunu kapat (bölüm 3). Hâlâ başlamazsa bana yaz (kutunun markası/ayarı farklı olabilir).
 
 ---

@@ -212,15 +212,19 @@ function render() {
   }
   $('#hum').textContent = s.oda.h !== null ? 'Nem %' + Math.round(s.oda.h) : (s.oda.sensor ? 'Sensör: ' + s.oda.sensor.toUpperCase() : '');
 
-  setBadge('#b-oda', 'Oda ünitesi: ' + (s.oda.online ? 'çevrimiçi' : 'çevrimdışı'), s.oda.online ? 'ok' : 'bad');
-  if (!s.kombi.online) setBadge('#b-kombi', 'Kombi: çevrimdışı', 'bad');
-  else if (s.kombi.durum === 'ON') setBadge('#b-kombi', 'Kombi: AÇIK', 'hot');
-  else setBadge('#b-kombi', 'Kombi: kapalı', '');
+  setBadge('#b-oda', s.oda.online ? 'Oda ünitesi bağlı' : 'Oda ünitesi çevrimdışı', s.oda.online ? 'ok' : 'bad');
+  if (!s.kombi.online) setBadge('#b-kombi', 'Kombi çevrimdışı', 'bad');
+  else if (s.kombi.durum === 'ON') setBadge('#b-kombi', 'Kombi çalışıyor', 'hot');
+  else setBadge('#b-kombi', 'Kombi duruyor', '');
+  document.body.dataset.heat = !s.kombi.online ? 'off' : s.kombi.durum === 'ON' ? 'on' : 'idle';
+  const hr = new Date().getHours();
+  $('#greet').textContent = hr < 6 ? 'İyi geceler' : hr < 12 ? 'Günaydın' : hr < 18 ? 'İyi günler' : 'İyi akşamlar';
 
   if (Date.now() > editUntil) {
     localHedef = s.hedef;
     $('#hedef').textContent = fmt1(s.hedef);
   }
+  renderDial();
   $$('#seg-mode button').forEach((b) => b.classList.toggle('on', b.dataset.mode === s.ayar.mode));
 
   renderAway(s.away);
@@ -241,11 +245,75 @@ function fillSettings(force) {
   set('#cal-gain', a.gain);
 }
 
+// ------------------------------------------------------------ kadran (hedef sıcaklık halkası)
+const DIAL = { cx: 150, cy: 150, r: 118, a0: 135, sweep: 270, min: 5, max: 35 };
+function dPt(a) { const t = (a * Math.PI) / 180; return [DIAL.cx + DIAL.r * Math.cos(t), DIAL.cy + DIAL.r * Math.sin(t)]; }
+function dAng(v) { return DIAL.a0 + (DIAL.sweep * (clamp(v, DIAL.min, DIAL.max) - DIAL.min)) / (DIAL.max - DIAL.min); }
+function dArc(a1, a2) {
+  const [x1, y1] = dPt(a1), [x2, y2] = dPt(a2);
+  return 'M' + x1.toFixed(1) + ' ' + y1.toFixed(1) + 'A' + DIAL.r + ' ' + DIAL.r + ' 0 ' + (a2 - a1 > 180 ? 1 : 0) + ' 1 ' + x2.toFixed(1) + ' ' + y2.toFixed(1);
+}
+function renderDial() {
+  const svg = $('#dial');
+  if (!svg || !state) return;
+  const tgt = localHedef !== null ? localHedef : state.hedef;
+  const cur = state.oda.t;
+  $('#d-track').setAttribute('d', dArc(DIAL.a0, DIAL.a0 + DIAL.sweep));
+  const at = dAng(tgt);
+  const [kx, ky] = dPt(at);
+  ['#d-knob', '#d-halo'].forEach((id) => { $(id).setAttribute('cx', kx.toFixed(1)); $(id).setAttribute('cy', ky.toFixed(1)); });
+  const gap = $('#d-gap'), dot = $('#d-cur');
+  if (cur === null || cur === undefined) { gap.setAttribute('d', ''); dot.setAttribute('cx', -20); dot.setAttribute('cy', -20); }
+  else {
+    const ac = dAng(cur);
+    const lo = Math.min(ac, at), hi = Math.max(ac, at);
+    gap.setAttribute('d', hi - lo > 1 ? dArc(lo, hi) : '');
+    gap.setAttribute('class', 'd-gap' + (cur > tgt ? ' down' : ''));
+    const [cx, cy] = dPt(ac);
+    dot.setAttribute('cx', cx.toFixed(1)); dot.setAttribute('cy', cy.toFixed(1));
+  }
+  svg.setAttribute('aria-valuenow', String(tgt));
+  svg.setAttribute('aria-valuetext', fmt1(tgt) + ' derece');
+}
+function setHedefAbs(v) {
+  const base = localHedef === null ? (state ? state.hedef : 21) : localHedef;
+  adjustHedef(clamp(v, DIAL.min, DIAL.max) - base);
+}
+function dialFromPointer(e) {
+  const box = $('#dial').getBoundingClientRect();
+  const x = ((e.clientX - box.left) / box.width) * 300 - DIAL.cx;
+  const y = ((e.clientY - box.top) / box.height) * 252 - DIAL.cy;
+  let deg = (Math.atan2(y, x) * 180) / Math.PI;
+  deg = (deg - DIAL.a0 + 720) % 360;
+  if (deg > DIAL.sweep) deg = deg > DIAL.sweep + (360 - DIAL.sweep) / 2 ? 0 : DIAL.sweep;
+  setHedefAbs(Math.round((DIAL.min + (deg / DIAL.sweep) * (DIAL.max - DIAL.min)) * 2) / 2);
+}
+function initDial() {
+  const svg = $('#dial');
+  if (!svg) return;
+  let drag = false;
+  svg.addEventListener('pointerdown', (e) => {
+    const box = svg.getBoundingClientRect();
+    const x = ((e.clientX - box.left) / box.width) * 300 - DIAL.cx, y = ((e.clientY - box.top) / box.height) * 252 - DIAL.cy;
+    const dist = Math.hypot(x, y);
+    if (dist < 78 || dist > 150) return;       // yalnızca halka üzerinde
+    drag = true; svg.setPointerCapture(e.pointerId); svg.focus(); dialFromPointer(e);
+  });
+  svg.addEventListener('pointermove', (e) => { if (drag) dialFromPointer(e); });
+  const end = () => { drag = false; };
+  svg.addEventListener('pointerup', end); svg.addEventListener('pointercancel', end);
+  svg.addEventListener('keydown', (e) => {
+    const d = e.key === 'ArrowUp' || e.key === 'ArrowRight' ? 0.5 : e.key === 'ArrowDown' || e.key === 'ArrowLeft' ? -0.5 : 0;
+    if (d) { e.preventDefault(); adjustHedef(d); }
+  });
+}
+
 // ------------------------------------------------------------ hedef ve mod
 function adjustHedef(d) {
   const base = localHedef === null ? (state ? state.hedef : 21) : localHedef;
   localHedef = clamp(round1(base + d), 5, 35);
   $('#hedef').textContent = fmt1(localHedef);
+  renderDial();
   editUntil = Date.now() + 4000;
   clearTimeout(sendTimer);
   sendTimer = setTimeout(async () => {
@@ -429,7 +497,7 @@ function drawChartOn(cv, data, hours, series, shadeKey) {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, w, h);
   const muted = cssVar('--muted'), line = cssVar('--line');
-  const colors = { accent: cssVar('--accent'), cold: cssVar('--cold') };
+  const colors = { accent: cssVar('--heat'), cold: cssVar('--cold') };
   g.font = '11px system-ui, sans-serif';
   const pts = data ? data.points : [];
   const vals = [];
@@ -1028,6 +1096,7 @@ function bind() {
   $('#fw-refresh').addEventListener('click', fwLoad);
   $('#sys-apply').addEventListener('click', sysApply);
   $$('#tabs button').forEach((b) => b.addEventListener('click', () => showView(b.dataset.view)));
+  initDial();
   $$('.steps button').forEach((b) => b.addEventListener('click', () => adjustHedef(parseFloat(b.dataset.d))));
   $$('#seg-mode button').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
   $$('#seg-range button').forEach((b) => b.addEventListener('click', () => {

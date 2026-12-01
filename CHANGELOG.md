@@ -2,6 +2,12 @@
 
 Her sürüm "## sürüm - tarih" başlığıyla başlar. Panelde "Güncelle" ekranında, kurulu sürümden yeni olan bölümler gösterilir.
 
+## 1.5.0 - 2026-12-01
+- **Yeni arayüz:** yuvarlak sıcaklık kadranı (halkayı sürükleyerek veya ±düğmeleriyle hedef ayarı; mevcut ısı ile hedef arasındaki fark halkada renkli görünür), kombi çalışırken arka planda kehribar ışık, alttan yükselen yüzey, yüzen alt menü, sade cihaz kartları ve aç-kapa düğmeleri. Açık/koyu tema.
+- Yazı tipi uygulamayla birlikte gelir (Bricolage Grotesque, internet gerekmez).
+- Tatil modu kapalı başlayan bölüme alındı. Metinler sadeleşti ("Kombi çalışıyor", "Oda ünitesi bağlı").
+- TX6: açılışta otomatik başlatma betiği ağı bekleyip sunucuyu başlatır ve `logs/boot.log` tutar.
+
 ## 1.4.1 - 2026-11-30
 - Cihaz yazılımı kartı: sürümünü bildirmeyen eski yazılımlı cihazlar için yanıltıcı "Yükle" düğmesi kaldırıldı; "bir kez USB ile yükle" uyarısı gösteriliyor.
 
