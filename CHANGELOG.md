@@ -2,6 +2,9 @@
 
 Her sürüm "## sürüm - tarih" başlığıyla başlar. Panelde "Güncelle" ekranında, kurulu sürümden yeni olan bölümler gösterilir.
 
+## 1.5.2 - 2026-12-01
+- Haven UI kit'inden esinlenen rötuş: rakamlar ve başlıklar için Space Grotesk (uygulamayla birlikte gelir, SIL OFL), hap biçimli düğmeler ve kaydırıcılar.
+
 ## 1.5.1 - 2026-12-01
 - **Tablet panosu:** geniş ekranda (900 px ve üstü) sol yan menü, büyük kadran, saat, tam ekran düğmesi ve çok sütunlu kartlar. Duvara asılan tablet için.
 - Ana sayfaya özet kutucukları (nem, mod, bugünkü ısıtma süresi, pil ya da hedefe fark).
