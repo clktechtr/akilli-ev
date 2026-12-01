@@ -224,6 +224,14 @@ function render() {
     localHedef = s.hedef;
     $('#hedef').textContent = fmt1(s.hedef);
   }
+  $('#t-hum').textContent = s.oda.h !== null ? '%' + Math.round(s.oda.h) : '--';
+  $('#t-mode').textContent = s.away ? 'Tatil' : s.ayar.mode === 'off' ? 'Kapalı' : 'Otomatik';
+  if (s.oda.bp !== null) { $('#t4-k').textContent = 'Pil'; $('#t4-v').textContent = '%' + s.oda.bp; }
+  else if (s.oda.t !== null) {
+    const d = s.hedef - s.oda.t;
+    $('#t4-k').textContent = d > 0.05 ? 'Hedefe' : d < -0.05 ? 'Hedefin üstü' : 'Fark';
+    $('#t4-v').textContent = Math.abs(d) < 0.05 ? 'Hedefte' : (d > 0 ? '+' : '−') + Math.abs(d).toFixed(1).replace('.', ',') + '°';
+  }
   renderDial();
   $$('#seg-mode button').forEach((b) => b.classList.toggle('on', b.dataset.mode === s.ayar.mode));
 
@@ -455,6 +463,10 @@ async function loadStats() {
     const r = await api('/api/stats?days=' + statsDays);
     const max = Math.max(60, ...r.stats.map((d) => d.heatMin));
     $('#stats-total').textContent = 'Toplam ' + fmtDur(r.totalHeatMin) + ' · günlük ortalama ' + fmtDur(Math.round(r.totalHeatMin / r.stats.length));
+    const pad = (n) => String(n).padStart(2, '0'), nw = new Date();
+    const today = nw.getFullYear() + '-' + pad(nw.getMonth() + 1) + '-' + pad(nw.getDate());
+    const td = r.stats.find((d) => d.date === today);
+    $('#t-heat').textContent = td ? fmtDur(td.heatMin) : '--';
     const list = $('#stats-list');
     list.textContent = '';
     r.stats.forEach((d) => {
@@ -1151,4 +1163,18 @@ async function init() {
 }
 
 init();
+})();
+
+// ------------------------------------------------------------ pano: saat ve tam ekran
+(function () {
+  const ck = document.getElementById('clock');
+  function tick() { if (ck) ck.textContent = new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }); }
+  tick(); setInterval(tick, 20000);
+  const fs = document.getElementById('fs-btn');
+  if (fs) {
+    if (!document.documentElement.requestFullscreen) fs.remove();
+    else fs.addEventListener('click', () => {
+      try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); } catch (e) { /* yok say */ }
+    });
+  }
 })();

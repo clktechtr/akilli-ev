@@ -36,7 +36,7 @@
 <div id="app" hidden>
   <header>
     <div><div id="greet"></div><div id="home-name" class="title">Akıllı Ev</div></div>
-    <div id="conn" class="conn"></div>
+    <div class="hd-right"><div id="conn" class="conn"></div><div id="clock" class="clock" aria-hidden="true"></div><button id="fs-btn" class="mini fs" type="button" aria-label="Tam ekran">Tam ekran</button></div>
   </header>
 
   <main>
@@ -61,6 +61,12 @@
         </div>
         <div id="stale" class="stale" hidden>Veri güncel değil</div>
         <div id="last-seen" class="muted small center"></div>
+        <div class="tiles">
+          <div class="tile"><span class="tk">Nem</span><b id="t-hum">--</b></div>
+          <div class="tile"><span class="tk">Mod</span><b id="t-mode">--</b></div>
+          <div class="tile"><span class="tk">Bugün</span><b id="t-heat">--</b></div>
+          <div class="tile"><span class="tk" id="t4-k">Fark</span><b id="t4-v">--</b></div>
+        </div>
         <div class="badges">
           <span id="b-oda" class="badge">Oda ünitesi</span>
           <span id="b-batt" class="badge" hidden>Pil</span>

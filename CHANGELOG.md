@@ -2,6 +2,11 @@
 
 Her sürüm "## sürüm - tarih" başlığıyla başlar. Panelde "Güncelle" ekranında, kurulu sürümden yeni olan bölümler gösterilir.
 
+## 1.5.1 - 2026-12-01
+- **Tablet panosu:** geniş ekranda (900 px ve üstü) sol yan menü, büyük kadran, saat, tam ekran düğmesi ve çok sütunlu kartlar. Duvara asılan tablet için.
+- Ana sayfaya özet kutucukları (nem, mod, bugünkü ısıtma süresi, pil ya da hedefe fark).
+- Daha profesyonel ölçek: düğmeler, form alanları, menü ve yazılar küçültüldü.
+
 ## 1.5.0 - 2026-12-01
 - **Yeni arayüz:** yuvarlak sıcaklık kadranı (halkayı sürükleyerek veya ±düğmeleriyle hedef ayarı; mevcut ısı ile hedef arasındaki fark halkada renkli görünür), kombi çalışırken arka planda kehribar ışık, alttan yükselen yüzey, yüzen alt menü, sade cihaz kartları ve aç-kapa düğmeleri. Açık/koyu tema.
 - Yazı tipi uygulamayla birlikte gelir (Bricolage Grotesque, internet gerekmez).
