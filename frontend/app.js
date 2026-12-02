@@ -174,6 +174,7 @@ async function poll() {
     state = await api('/api/state');
     render();
     if (currentView === 'dev') loadDevices();
+    else if (isAdmin() && Date.now() - (poll.lastChk || 0) > 60000) { poll.lastChk = Date.now(); fwRefresh().then(newDevLoad); }   // sekme noktasi icin
   } catch (e) {
     const c = $('#conn');
     c.textContent = e.message;
@@ -625,7 +626,9 @@ async function loadDevices() {
   try {
     const r = await api('/api/devices');
     devices = r.devices;
+    await fwRefresh();
     renderDevices();
+    newDevLoad();
   } catch { /* poll baglanti hatasini gosteriyor */ }
 }
 
@@ -663,7 +666,10 @@ function buildDevCard(d) {
   const bInfo = el('button', 'mini', 'Bağlantı bilgisi');
   const bName = el('button', 'mini', 'Adı değiştir');
   const bDel = el('button', 'mini del', 'Sil');
-  acts.append(bHist, bInfo, bName, bDel);
+  const bUpd = el('button', 'mini upd', 'Güncelle');
+  const bHw = el('button', 'mini', 'Donanım ayarı');
+  const hwBox = el('div', 'hw-box');
+  acts.append(bUpd, bHist, bHw, bInfo, bName, bDel);
   const canvas = document.createElement('canvas');
   canvas.className = 'dev-chart';
   canvas.hidden = true;
@@ -685,9 +691,11 @@ function buildDevCard(d) {
   const tmCancel = el('button', 'mini del', 'İptal');
   tmCancel.onclick = async () => { try { await api(`/api/devices/${c.id}/zamanlayici`, 'DELETE'); loadDevices(); } catch (e) { toast(e.message, true); } };
   tm.append(tmCancel);
-  root.append(head, vals, sw, tm, acts, canvas, info);
+  root.append(head, vals, sw, tm, acts, hwBox, canvas, info);
 
-  const c = { id: d.id, root, name, sub, badge, vals, sw, tm, tmInfo, tmCancel, bHist, bInfo, bName, bDel, canvas, info, chartOpen: false, chartAt: 0 };
+  const c = { id: d.id, root, name, sub, badge, vals, sw, tm, tmInfo, tmCancel, bHist, bInfo, bName, bDel, bUpd, bHw, hwBox, canvas, info, chartOpen: false, chartAt: 0 };
+  bUpd.onclick = () => { const cur = curDev(c.id); const row = cur && fwInfo['cihaz:' + cur.slug]; if (row) updSend(row); };
+  bHw.onclick = () => { const cur = curDev(c.id); if (cur) hwOpen('cihaz:' + cur.slug, hwBox, cur.name); };
   vals.hidden = !hasSensor(d.kind);
   sw.hidden = !hasSwitch(d.kind);
   tm.hidden = !hasSwitch(d.kind);
@@ -769,6 +777,14 @@ function updateDevCard(c, d) {
   }
   const adm = isAdmin();
   c.bInfo.hidden = !adm; c.bName.hidden = !adm; c.bDel.hidden = !adm;
+  const fr = d.driver === 'native' ? fwInfo['cihaz:' + d.slug] : null;
+  const canUpd = !!(adm && fr && fr.updateAvailable && fr.online);
+  const busy = fr && updBusy[fr.device] && Date.now() - updBusy[fr.device] < 180000 && fr.installed !== fr.available;
+  c.bUpd.hidden = !canUpd && !busy;
+  c.bUpd.disabled = !!busy;
+  c.bUpd.textContent = busy ? 'Güncelleniyor…' : 'Güncelle v' + (fr ? fr.available : '');
+  c.badge.classList.toggle('has-dot', canUpd);
+  c.bHw.hidden = !(adm && fr && fr.installed);
 
   if (c.chartOpen && Date.now() - c.chartAt > 60000) refreshDevChart(c);
 }
@@ -994,7 +1010,13 @@ async function fwLoad() {
       } else if (d.unknownInstalled) {
         li.appendChild(el('span', 'muted small', 'eski yazılım: bir kez USB ile yükle'));
       }
-      ul.appendChild(li);
+      if (d.installed && (d.device === 'oda' || d.device === 'kombi' || d.device.startsWith('cihaz:')) && d.device !== 'kombi') {
+        const mount = el('li', 'hw-box');
+        const bh = el('button', 'mini', 'Donanım ayarı');
+        bh.onclick = () => hwOpen(d.device, mount, d.label);
+        li.appendChild(bh);
+        ul.appendChild(li); ul.appendChild(mount);
+      } else ul.appendChild(li);
       if (d.status && d.status.ageSec < 600 && /hata/.test(d.status.text)) $('#fw-msg').textContent = d.label + ': ' + d.status.text;
     });
     if (!r.hasFiles) $('#fw-msg').textContent = 'Henüz yazılım dosyası yok. Sistem güncellemesinden sonra burada görünür.';
@@ -1100,6 +1122,187 @@ async function sysApply() {
     setTimeout(tick, 3000);
   };
   setTimeout(tick, 4000);
+}
+
+// ------------------------------------------------------------ cihaz yazilimi, yeni cihaz kurulumu, donanim ayari
+let fwInfo = {};            // cihaz -> /api/firmware satiri (yonetici)
+const updBusy = {};         // cihaz -> guncelleme komutu gonderilme zamani
+const newCards = new Map(); // gecici kod -> kart
+const HW_MAIN = ['ekran', 'gorunum', 'ekran_donus', 'sensor'];
+const HW_LABEL = { ekran: 'Ekran', gorunum: 'Ekran teması (görünüm)', ekran_donus: 'Ekranı çevir (derece)', sensor: 'Sensör' };
+const THEME_LABEL = { klasik: 'Klasik', buyuk: 'Büyük sıcaklık', detay: 'Detaylı', grafik: 'Grafik', donen: 'Dönen', kayan: 'Kayan yazı' };
+
+// Ayar formu: hazir profil + ana secimler + "Ayrintilar" (pinler). get() -> "anahtar=deger;..."
+function hwForm(entry, values) {
+  const root = el('div', 'hw');
+  const inputs = {};
+  const setVal = (k, v) => { const i = inputs[k]; if (i && v !== undefined) i.value = v; };
+  if (entry.presets && entry.presets.length) {
+    const lab = el('label', '', 'Hazır profil (ekran ve pinleri doldurur)');
+    const sel = el('select');
+    sel.appendChild(new Option('Profil seç…', ''));
+    entry.presets.forEach((p, i) => sel.appendChild(new Option(p.name, String(i))));
+    sel.onchange = () => {
+      const p = entry.presets[parseInt(sel.value, 10)];
+      if (!p) return;
+      p.kv.split(';').forEach((x) => { const j = x.indexOf('='); if (j > 0) setVal(x.slice(0, j), x.slice(j + 1)); });
+    };
+    lab.appendChild(sel);
+    root.appendChild(lab);
+  }
+  const adv = document.createElement('details');
+  adv.className = 'hw-adv';
+  adv.appendChild(el('summary', '', 'Ayrıntılar (pinler ve diğer ayarlar)'));
+  const mk = (o) => {
+    const lab = el('label', '', HW_LABEL[o.key] || o.label);
+    let inp;
+    if (o.choices) {
+      inp = el('select');
+      o.choices.forEach((c) => inp.appendChild(new Option(o.key === 'gorunum' ? (THEME_LABEL[c] || c) : c, c)));
+    } else {
+      inp = el('input'); inp.type = 'text'; inp.maxLength = 19;
+    }
+    inp.value = values && values[o.key] !== undefined ? values[o.key] : o.def;
+    inputs[o.key] = inp;
+    lab.appendChild(inp);
+    return lab;
+  };
+  const mainOpts = entry.opts.filter((o) => HW_MAIN.includes(o.key));
+  mainOpts.sort((a, b) => HW_MAIN.indexOf(a.key) - HW_MAIN.indexOf(b.key));
+  mainOpts.forEach((o) => root.appendChild(mk(o)));
+  entry.opts.filter((o) => !HW_MAIN.includes(o.key)).forEach((o) => adv.appendChild(mk(o)));
+  if (adv.children.length > 1) root.appendChild(adv);
+  return { root, get: () => Object.entries(inputs).map(([k, i]) => k + '=' + i.value.trim()).join(';'), set: setVal };
+}
+
+async function fwRefresh() {
+  if (!isAdmin()) { fwInfo = {}; markTabs(0); return; }
+  try {
+    const r = await api('/api/firmware');
+    fwInfo = {};
+    r.devices.forEach((d) => { fwInfo[d.device] = d; });
+  } catch { /* sessiz */ }
+}
+
+function markTabs(newCount) {
+  const upd = Object.values(fwInfo).some((d) => d.updateAvailable && d.online);
+  const b = document.querySelector('#tabs button[data-view="dev"]');
+  if (b) b.classList.toggle('has-dot', upd || newCount > 0);
+}
+
+// ---- yeni cihazlar (temel yazilimli, henuz rol verilmemis)
+async function newDevLoad() {
+  const box = $('#newdev-box');
+  if (!box) return;
+  if (!isAdmin()) { box.textContent = ''; newCards.clear(); markTabs(0); return; }
+  let r;
+  try { r = await api('/api/donanim/yeni'); } catch { return; }
+  markTabs(r.yeni.length);
+  const ids = new Set(r.yeni.map((d) => d.id));
+  for (const [id, c] of newCards) if (!ids.has(id)) { c.root.remove(); newCards.delete(id); }
+  r.yeni.forEach((d) => {
+    let c = newCards.get(d.id);
+    if (!c) { c = buildNewCard(d, r); newCards.set(d.id, c); box.appendChild(c.root); }
+    c.status.textContent = d.kurdurum && d.kurdurum.ageSec < 600 ? d.kurdurum.text : (d.online ? 'Hazır. Ne olarak kullanılacağını seç.' : 'Çevrimdışı');
+    c.badge.textContent = d.online ? 'çevrimiçi' : 'çevrimdışı';
+    c.badge.className = 'badge ' + (d.online ? 'ok' : 'bad');
+    c.go.disabled = !d.online || c.sending;
+  });
+}
+
+function buildNewCard(d, r) {
+  const root = el('div', 'card newdev');
+  const head = el('div', 'row between');
+  const left = el('div');
+  left.append(el('div', 'dev-name', 'Yeni cihaz bulundu'),
+    el('div', 'muted small', (d.grup === 'esp12' ? 'ESP-12 (4 MB)' : 'ESP-01 / Sonoff (1 MB)') + ' · temel yazılım v' + (d.fw || '?') + ' · ' + d.id));
+  const badge = el('span', 'badge');
+  head.append(left, badge);
+  const status = el('p', 'small newdev-status');
+  const roles = d.roller;
+  const c = { root, badge, status, sending: false };
+  root.append(head);
+  if (!r.destek) { root.append(el('p', 'small', 'Bu kurulumda otomatik cihaz kurulumu kullanılamıyor.')); return c; }
+  if (!roles.length) { root.append(el('p', 'small', 'Bu cihaza uygun yazılım dosyası yok. Ayarlar > Sistem güncelleme ile güncelle.')); return c; }
+  const lab = el('label', '', 'Bu cihaz ne olarak kullanılacak?');
+  const sel = el('select');
+  roles.forEach((x) => sel.appendChild(new Option(x.ad, x.key)));
+  lab.appendChild(sel);
+  const nameLab = el('label', '', 'Cihaz adı');
+  const name = el('input'); name.type = 'text'; name.maxLength = 40; name.placeholder = 'Salon prizi';
+  nameLab.appendChild(name);
+  const formBox = el('div');
+  let form = null;
+  const roleOf = () => roles.find((x) => x.key === sel.value);
+  const draw = () => {
+    formBox.textContent = '';
+    const entry = r.katalog[sel.value] || { opts: [], presets: [] };
+    form = hwForm(entry, null);
+    if (entry.presets && entry.presets.length) {      // varsayilan: ilk hazir profil
+      const s = form.root.querySelector('select');
+      if (s) { s.value = '0'; s.onchange(); }
+    }
+    formBox.appendChild(form.root);
+    nameLab.hidden = roleOf().rol !== 'genel';
+  };
+  sel.onchange = draw;
+  draw();
+  const go = el('button', 'btn primary', 'Onayla ve yükle');
+  c.go = go;
+  go.onclick = async () => {
+    const x = roleOf();
+    if (x.rol === 'genel' && !name.value.trim()) return toast('Cihaza bir ad ver', true);
+    if (!confirm(x.ad + ' olarak kurulsun mu? Yazılım cihaza kablosuz yüklenir, bir dakika kadar sürer ve cihaz yeniden başlar.')) return;
+    c.sending = true; go.disabled = true;
+    try {
+      await api('/api/donanim/kur', 'POST', { id: d.id, key: x.key, ad: name.value.trim(), kv: form.get() });
+      status.textContent = 'Komut gönderildi, cihaz yazılımı indiriyor…';
+      toast('Kurulum başladı');
+      setTimeout(() => { c.sending = false; loadDevices(); }, 90000);
+    } catch (e) { c.sending = false; go.disabled = false; toast(e.message, true); }
+  };
+  const del = el('button', 'mini del', 'Listeden kaldır');
+  del.onclick = async () => { try { await api('/api/donanim/yeni/' + encodeURIComponent(d.id), 'DELETE'); newDevLoad(); } catch (e) { toast(e.message, true); } };
+  root.append(lab, nameLab, formBox, status, el('div', 'row', ''));
+  root.lastChild.append(go, del);
+  return c;
+}
+
+// ---- calisan cihazin donanim ayari (oda / kombi / cihaz:<kod>) ve guncelleme
+async function hwOpen(devKey, mount, label) {
+  if (mount.dataset.open) { mount.textContent = ''; delete mount.dataset.open; return; }
+  try {
+    const r = await api('/api/donanim/' + encodeURIComponent(devKey));
+    mount.dataset.open = '1';
+    mount.textContent = '';
+    if (!r.opts.length) { mount.append(el('p', 'small muted', 'Bu cihazın değiştirilebilir donanım ayarı yok.')); return; }
+    if (!r.known) { mount.append(el('p', 'small muted', 'Cihaz henüz ayarlarını bildirmedi. Yazılımı güncelleyip birkaç dakika bekle.')); return; }
+    const form = hwForm(r, r.values);
+    const st = el('p', 'small');
+    const go = el('button', 'btn primary', 'Ayarları uygula');
+    go.onclick = async () => {
+      if (!confirm((label || r.label) + ' ayarları uygulansın mı? Cihaz yeniden başlar.' + (devKey === 'kombi' || r.rolKey === 'genel' ? ' Röle kısa süre kapanır.' : ''))) return;
+      go.disabled = true;
+      try {
+        const o = await api('/api/donanim/' + encodeURIComponent(devKey), 'POST', { kv: form.get() });
+        st.textContent = o.sleepy ? 'Ayar bırakıldı; pilli cihaz uyanınca uygular (birkaç dakika sürebilir).' : 'Ayar gönderildi, cihaz yeniden başlıyor…';
+        toast('Ayar gönderildi');
+      } catch (e) { toast(e.message, true); }
+      setTimeout(() => { go.disabled = false; }, 4000);
+    };
+    mount.append(form.root, st, go);
+  } catch (e) { toast(e.message, true); }
+}
+
+async function updSend(row) {
+  const warn = row.device === 'kombi' || row.device.startsWith('cihaz:') ? '\n\nGüncellenirken röle kısa süre KAPANIR.' : row.sleepy ? '\n\nPilli cihaz uyuyor: bir sonraki uyanışta güncellenir.' : '';
+  if (!confirm(row.label + ' güncellensin mi? (v' + (row.installed || '?') + ' → v' + row.available + ')' + warn)) return;
+  try {
+    await api('/api/firmware/update', 'POST', { device: row.device, force: row.unknownInstalled });
+    updBusy[row.device] = Date.now();
+    toast('Güncelleme gönderildi, cihaz indiriyor…');
+  } catch (e) { toast(e.message, true); }
+  loadDevices();
 }
 
 // ------------------------------------------------------------ cihaz eslestirme (yonetici)

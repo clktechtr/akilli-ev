@@ -1323,7 +1323,19 @@ app.post('/api/alerts', auth, wrap((req, res) => {
 updater.register(app, { auth, adminOnly, wrap });
 const nativeDevList = (home) => q.devList.all(home.id).map((r) => devices.get(r.id)).filter((d) => d && d.driver === 'native')
   .map((d) => { const l = devLive.get(d.id) || {}; return { slug: d.slug, name: d.name, online: !!l.online, info: l.info || null }; });
-firmware.register(app, { auth, adminOnly, wrap, httpErr, st, homeOf, pub, nativeDevList });
+// panelden "yeni cihaz" kurulumunda kendi cihaz kaydi (native) olusturur; slug cihazin yeni kodu olur
+function createNativeDevice(home, name, kind) {
+  if (q.devList.all(home.id).length >= 100) throw httpErr(400, 'Cihaz sınırına ulaşıldı');
+  name = String(name || '').trim();
+  if (!name || name.length > 40) throw httpErr(400, 'Cihaz adı 1-40 karakter olmalı');
+  if (!KINDS.includes(kind)) throw httpErr(400, 'Geçersiz cihaz türü');
+  const slug = uniqueSlug(home.id, slugify(name));
+  const r = q.devInsert.run(home.id, slug, name, kind, 'native', null, '{}', Date.now());
+  const dev = addDeviceToCache(q.devById.get(r.lastInsertRowid));
+  rebuildMarketIndex();
+  return { slug, dev };
+}
+firmware.register(app, { auth, adminOnly, wrap, httpErr, st, homeOf, pub, nativeDevList, createNativeDevice, mqttClient: client });
 eslestir.register(app, { auth, adminOnly, wrap, httpErr, root: process.env.APP_ROOT ? require('path').resolve(process.env.APP_ROOT) : require('path').resolve(__dirname, '..', '..'), port: PORT, mqttPort: parseInt(process.env.MQTT_DEVICE_PORT || '1883', 10) });
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'Bulunamadı' }));

@@ -385,6 +385,7 @@ static void aoBegin() {
   bool had = fs && aoLoad();
   if (!had && fs && cfg.ssid[0] && cfg.host[0] && cfg.mpass[0]) aoSave();   // derleme-ani varsayilanlari (gelistirici) ilk acilista hafizaya yaz
   if (fs && aoOptN) aoOptsLoad();
+  if (fs && strcmp(AO_TYPE, "temel") != 0) LittleFS.remove("/baglanti.bak");   // rol yazilimi acildi: kurulum tamamlandi, yedek gerekmez
 #ifdef AO_RAPID_BOOT
   // Enerjiyi 3 kez art arda hizli ac-kapa (her biri 8 sn'den kisa) = kurulum sayfasini ac
   if (fs) {
@@ -487,6 +488,61 @@ static void aoLoop(bool wifiUp) {
     if (!aoPortal && now - aoWifiDownSince > AO_RESCUE_S * 1000UL) aoPortalStart();
     else if (aoPortal && now - aoPortalSince > AO_PORTAL_MAX_S * 1000UL) { aoPortalStop(); aoWifiDownSince = now ? now : 1; }
   }
+}
+
+// ------------------------------------------------------------ uzaktan donanim ayari (panelden)
+// Cihaz mevcut donanim ayarini (saklanan konuya) bildirir: {"tur":"oda","fw":"2.4.0","yonga":"ESP8266","flash":4194304,"v":"ekran=sh1106;..."}
+// Panel "anahtar=deger;anahtar=deger" komutu yollar; cihaz dogrular, kaydeder ve yeniden baslar.
+static void aoCfgPublish(PubSubClient& m, const char* topic) {
+  String b = "{\"tur\":\""; b += AO_TYPE; b += "\",\"fw\":\""; b += AO_FW_VERSION;
+  b += "\",\"yonga\":\"ESP8266\",\"flash\":"; b += String((unsigned long)ESP.getFlashChipRealSize());
+  b += ",\"v\":\"";
+  for (uint8_t i = 0; i < aoOptN; i++) { if (i) b += ';'; b += aoOptList[i].key; b += '='; b += aoOptV[i]; }
+  b += "\"}";
+  m.publish(topic, b.c_str(), true);
+}
+
+static bool aoOptChoiceOk(const AoOpt& o, const char* v) {
+  if (!o.choices) return true;
+  size_t n = strlen(v); const char* c = o.choices;
+  while (*c) {
+    const char* e = strchr(c, '|'); size_t l = e ? (size_t)(e - c) : strlen(c);
+    if (l == n && strncmp(c, v, n) == 0) return true;
+    if (!e) break; c = e + 1;
+  }
+  return false;
+}
+
+// donus: 1 = kaydedildi (yeniden baslatilmali), 0 = degisiklik yok, -1 = hata (durum konusuna yazilir)
+static int aoCfgCommand(PubSubClient& m, const char* topicDurum, const char* topicKomut, const char* kv) {
+  if (m.connected()) m.publish(topicKomut, "", true);            // saklanan komutu sil: dongu olmasin
+  if (!aoOptN || !kv || !*kv) { m.publish(topicDurum, "hata: bos komut"); return -1; }
+  static char nv[AO_OPT_MAX][20];
+  bool seen[AO_OPT_MAX]; memset(seen, 0, sizeof(seen));
+  const char* p = kv;
+  while (*p) {
+    const char* e = strchr(p, ';'); size_t l = e ? (size_t)(e - p) : strlen(p);
+    const char* eq = (const char*)memchr(p, '=', l);
+    if (!eq || eq == p || l >= 48) { m.publish(topicDurum, "hata: bicim"); return -1; }
+    char k[24], v[24]; size_t kl = (size_t)(eq - p), vl = l - kl - 1;
+    if (kl >= sizeof(k) || vl >= 20) { m.publish(topicDurum, "hata: uzun deger"); return -1; }
+    memcpy(k, p, kl); k[kl] = 0; memcpy(v, eq + 1, vl); v[vl] = 0;
+    for (size_t i = 0; i < vl; i++) { char c = v[i]; if (!(isalnum((unsigned char)c) || c == '-' || c == '.' || c == '_')) { m.publish(topicDurum, "hata: gecersiz karakter"); return -1; } }
+    int idx = -1;
+    for (uint8_t i = 0; i < aoOptN; i++) if (strcmp(aoOptList[i].key, k) == 0) { idx = i; break; }
+    if (idx < 0) { String er = String("hata: bilinmeyen ayar ") + k; m.publish(topicDurum, er.c_str()); return -1; }
+    if (!aoOptChoiceOk(aoOptList[idx], v)) { String er = String("hata: gecersiz deger ") + k; m.publish(topicDurum, er.c_str()); return -1; }
+    strcpy(nv[idx], v); seen[idx] = true;
+    if (!e) break; p = e + 1;
+  }
+  bool changed = false;
+  for (uint8_t i = 0; i < aoOptN; i++) if (seen[i] && strcmp(aoOptV[i], nv[i]) != 0) changed = true;
+  if (!changed) { m.publish(topicDurum, "ayar zaten ayni"); return 0; }
+  for (uint8_t i = 0; i < aoOptN; i++) if (seen[i]) { strncpy(aoOptV[i], nv[i], sizeof(aoOptV[i]) - 1); aoOptV[i][sizeof(aoOptV[i]) - 1] = 0; }
+  if (!aoOptsSave()) { m.publish(topicDurum, "hata: kaydedilemedi"); return -1; }
+  m.publish(topicDurum, "tamam: kaydedildi, yeniden basliyor");
+  m.loop(); delay(150);
+  return 1;
 }
 
 // ------------------------------------------------------------ sunucudan yazilim guncelleme

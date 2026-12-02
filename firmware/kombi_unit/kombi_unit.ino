@@ -46,7 +46,7 @@
 // Wi-Fi / sunucu / parola burada YOK: cihazin kurulum sayfasindan girilir (yukaridaki aciklama).
 // (Kendi cihazini kodla sabitlemek istersen: #define DEFAULT_WIFI_SSID "..", DEFAULT_WIFI_PASS, DEFAULT_MQTT_HOST,
 //  DEFAULT_MQTT_PASS, DEFAULT_OTA_PASS satirlarini buraya ekle. Ilk acilista hafizaya yazilir. Paylasilan .bin'de BOS birak.)
-#define AO_FW_VERSION    "2.2.0"
+#define AO_FW_VERSION    "2.3.0"
 #define AO_TYPE          "kombi"
 #define AO_DEFAULT_ID    "kombi1"
 #define AO_DEFAULT_USER  "kombi"
@@ -218,9 +218,9 @@ static void publishState() {
 
 static void publishInfo() {
   if (!mqtt.connected()) return;
-  char buf[128];
-  snprintf(buf, sizeof(buf), "{\"rssi\":%d,\"uptime\":%lu,\"fresh\":%d,\"fw\":\"%s\"}",
-           (int)WiFi.RSSI(), millis() / 1000UL, lastFresh ? 1 : 0, AO_FW_VERSION);
+  char buf[160];
+  snprintf(buf, sizeof(buf), "{\"rssi\":%d,\"uptime\":%lu,\"fresh\":%d,\"fw\":\"%s\",\"fwk\":\"%s\"}",
+           (int)WiFi.RSSI(), millis() / 1000UL, lastFresh ? 1 : 0, AO_FW_VERSION, ESP.getFlashChipRealSize() > 1048576UL ? "kombi_12" : "kombi");
   mqtt.publish(T_BILGI, buf);
 }
 

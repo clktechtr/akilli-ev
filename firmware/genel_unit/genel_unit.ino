@@ -15,7 +15,7 @@
   MQTT konulari (ev1 = ev kodu, kod = cihaz kodu): ev1/cihaz/kod/{komut,durum,olcum,online,bilgi,fw,fwdurum}
     komut <- "ON"/"OFF"/"TOGGLE"     durum -> "ON"/"OFF" (retained)     olcum -> {"t":23.4,"h":45.1}
 */
-#define AO_FW_VERSION   "2.2.0"
+#define AO_FW_VERSION   "2.3.0"
 #define AO_TYPE         "cihaz"
 #define AO_DEFAULT_ID   "priz1"
 #define AO_DEFAULT_USER "cihaz"
@@ -72,6 +72,8 @@ PubSubClient mqtt(net);
 
 static char tKomut[72], tDurum[72], tOlcum[72], tOnline[72], tBilgi[72], tFw[72], tFwDurum[72];
 static char fwPending[200]; static bool fwPendingSet = false;
+static char tDon[72], tDkom[72], tDdur[72];
+static char donPending[260]; static bool donPendingSet = false;
 
 // donanim (kurulum sayfasindan okunur)
 static int pRelay = -1, pBtn = -1, pSw = -1, pLed = -1, pData = -1, pSda = 4, pScl = 5;
@@ -106,9 +108,10 @@ static void setRelay(bool on) {
 static void relaySafe() { setRelay(false); }
 
 static void onMessage(char* topic, byte* payload, unsigned int len) {
-  char buf[200];
+  char buf[280];
   if (len == 0 || len >= sizeof(buf)) return;
   memcpy(buf, payload, len); buf[len] = 0;
+  if (strcmp(topic, tDkom) == 0) { strncpy(donPending, buf, sizeof(donPending) - 1); donPending[sizeof(donPending) - 1] = 0; donPendingSet = true; return; }
   if (strcmp(topic, tFw) == 0) { strcpy(fwPending, buf); fwPendingSet = true; return; }
   if (pRelay < 0) return;
   String msg = buf; msg.trim(); msg.toUpperCase();
@@ -126,6 +129,8 @@ static void connectMqtt() {
     mqtt.publish(tOnline, "online", true);
     if (pRelay >= 0) mqtt.subscribe(tKomut);
     mqtt.subscribe(tFw);
+    mqtt.subscribe(tDkom);
+    aoCfgPublish(mqtt, tDon);
     publishDurumPending = true;
     lastSensor = 0;
   }
@@ -278,6 +283,9 @@ void setup() {
   snprintf(tBilgi, sizeof(tBilgi), "%s/cihaz/%s/bilgi", cfg.ev, cfg.devId);
   snprintf(tFw, sizeof(tFw), "%s/cihaz/%s/fw", cfg.ev, cfg.devId);
   snprintf(tFwDurum, sizeof(tFwDurum), "%s/cihaz/%s/fwdurum", cfg.ev, cfg.devId);
+  snprintf(tDon, sizeof(tDon), "%s/cihaz/%s/donanim", cfg.ev, cfg.devId);
+  snprintf(tDkom, sizeof(tDkom), "%s/cihaz/%s/donanimkomut", cfg.ev, cfg.devId);
+  snprintf(tDdur, sizeof(tDdur), "%s/cihaz/%s/donanimdurum", cfg.ev, cfg.devId);
 
   if (pRelay >= 0) { digitalWrite(pRelay, (relayBootOn ^ relayLow) ? HIGH : LOW); pinMode(pRelay, OUTPUT); setRelay(relayBootOn); }
   if (pBtn >= 0) pinMode(pBtn, INPUT_PULLUP);
@@ -296,7 +304,7 @@ void setup() {
 #endif
   mqtt.setServer(cfg.host, cfg.port);
   mqtt.setCallback(onMessage);
-  mqtt.setBufferSize(384);
+  mqtt.setBufferSize(768);
   mqtt.setKeepAlive(30);
 }
 
@@ -305,6 +313,10 @@ void loop() {
   aoLoop(WiFi.status() == WL_CONNECTED);
   connectMqtt();
   if (mqtt.connected()) mqtt.loop();
+  if (donPendingSet) {
+    donPendingSet = false;
+    if (mqtt.connected() && aoCfgCommand(mqtt, tDdur, tDkom, donPending) == 1) { relaySafe(); aoRestartAt = millis() + 600UL; }
+  }
   if (fwPendingSet) {
     fwPendingSet = false;
     if (mqtt.connected()) aoFwCommand(mqtt, tFwDurum, fwPending, relaySafe);
@@ -318,7 +330,7 @@ void loop() {
   if (mqtt.connected() && now - lastInfo >= 60000UL) {
     lastInfo = now;
     char buf[100];
-    snprintf(buf, sizeof(buf), "{\"rssi\":%d,\"uptime\":%lu,\"fw\":\"%s\",\"fwk\":\"genel\"}", WiFi.RSSI(), now / 1000UL, AO_FW_VERSION);
+    snprintf(buf, sizeof(buf), "{\"rssi\":%d,\"uptime\":%lu,\"fw\":\"%s\",\"fwk\":\"%s\"}", WiFi.RSSI(), now / 1000UL, AO_FW_VERSION, ESP.getFlashChipRealSize() > 1048576UL ? "genel_12" : "genel");
     mqtt.publish(tBilgi, buf);
   }
 }

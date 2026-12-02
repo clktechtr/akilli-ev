@@ -25,16 +25,31 @@ build kombi_unit 1M64 kombi_unit
 build genel_unit 1M64 genel_unit "" dout          # Sonoff (ESP8285) icin DOUT sart; ESP-01/ESP-12'de de calisir
 build oda_unit_pil 4M2M oda_pil "-DBATT_MODE=1"    # 2 x AA, ESP.getVcc()
 build oda_unit_pil 4M2M oda_pil_li "-DBATT_MODE=2" # 18650 + bolucu, A0
-python3 - "$OUT/manifest.json" "$(ver oda_unit)" "$(ver kombi_unit)" "$(ver genel_unit)" "$(ver oda_unit_pil)" <<'PY'
+# Kablosuz rol degisimi: dosya sistemi (ayarlar) ayni yerde kalsin diye temel ve rol yazilimi AYNI bellek duzeninde olmali
+build temel_unit 4M2M temel_12 "" dout            # ESP-12 / NodeMCU (4 MB)
+build temel_unit 1M64 temel_01 "" dout            # ESP-01 / Sonoff (1 MB)
+build kombi_unit 4M2M kombi_12                    # kombi, 4 MB'lik kartta
+build genel_unit 4M2M genel_12 "" dout            # genel cihaz, 4 MB'lik kartta
+python3 - "$OUT/manifest.json" "$(ver oda_unit)" "$(ver kombi_unit)" "$(ver genel_unit)" "$(ver oda_unit_pil)" "$(ver temel_unit)" <<'PY'
 import json,sys
-out,vo,vk,vg,vp=sys.argv[1:6]
+out,vo,vk,vg,vp,vt=sys.argv[1:7]
 n="İlk sürüm: kurulum sayfası ve panelden güncelleme"
-m={"oda":{"version":vo,"file":"oda_unit.bin","label":"Oda ünitesi","notes":n},
-   "kombi":{"version":vk,"file":"kombi_unit.bin","label":"Kombi ünitesi","notes":n},
-   "genel":{"version":vg,"file":"genel_unit.bin","label":"Genel cihaz (priz / röle / sensör)","notes":n},
-   "oda_pil":{"version":vp,"file":"oda_pil.bin","label":"Pilli oda ünitesi (2×AA)","notes":n},
-   "oda_pil_li":{"version":vp,"file":"oda_pil_li.bin","label":"Pilli oda ünitesi (18650 + bölücü)","notes":n}}
+# grup: yongaya gore (esp12 = 4 MB, esp01 = 1 MB). rol: panelde "ne olarak kullanilacak" secenegi (yoksa temel/ara yazilim).
+def e(v,f,l,grup,rol=None,mqtt=None,ad=None):
+    d={"version":v,"file":f,"label":l,"notes":n,"grup":grup}
+    if rol: d["rol"]=rol; d["mqtt"]=mqtt; d["rolAd"]=ad
+    return d
+m={"oda":e(vo,"oda_unit.bin","Oda ünitesi","esp12","oda","oda","Oda ünitesi (termostat: sıcaklık, ekran)"),
+   "oda_pil":e(vp,"oda_pil.bin","Pilli oda ünitesi (2×AA)","esp12","oda_pil","oda","Pilli oda ünitesi (2×AA)"),
+   "oda_pil_li":e(vp,"oda_pil_li.bin","Pilli oda ünitesi (18650 + bölücü)","esp12","oda_pil_li","oda","Pilli oda ünitesi (18650)"),
+   "kombi_12":e(vk,"kombi_12.bin","Kombi ünitesi","esp12","kombi","kombi","Kombi ünitesi (röle)"),
+   "genel_12":e(vg,"genel_12.bin","Genel cihaz (priz / röle / sensör)","esp12","genel","cihaz","Priz / röle / sensör"),
+   "kombi":e(vk,"kombi_unit.bin","Kombi ünitesi","esp01","kombi","kombi","Kombi ünitesi (röle)"),
+   "genel":e(vg,"genel_unit.bin","Genel cihaz (priz / röle / sensör)","esp01","genel","cihaz","Priz / röle / sensör"),
+   "temel_12":e(vt,"temel_12.bin","Temel yazılım (ESP-12)","esp12"),
+   "temel_01":e(vt,"temel_01.bin","Temel yazılım (ESP-01 / Sonoff)","esp01")}
 json.dump(m,open(out,"w"),ensure_ascii=False,indent=2)
 PY
+python3 katalog.py "$OUT/donanim.json"
 rm -rf "$BUILD"
 ls -l "$OUT"

@@ -5,6 +5,16 @@ const $ = (id) => document.getElementById(id);
 
 // Cihaz turlerine ozel bilgiler (yazilim dosyalari YK.fw icinde gomulu)
 const DEVS = {
+  temel_12: {
+    title: 'Temel yazılım: ESP-12 / NodeMCU (önerilen)', desc: '4 MB belleği olan kartlar. Sonrası panelden: oda ünitesi, pilli oda, kombi, priz / röle / sensör', minFlashKB: 4096,
+    ap: 'AkilliEv-TEMEL-xxxx', user: 'cihaz', id: 'otomatik',
+    hw: 'Telefonla kurulum ağına bağlanıp sadece Wi‑Fi adı ve şifresini yaz. Sunucu ve parola otomatik. Sonra panelde Cihazlar > Yeni cihaz bulundu kutusundan ne olarak kullanacağını seç.',
+  },
+  temel_01: {
+    title: 'Temel yazılım: ESP-01 / Sonoff (önerilen)', desc: '1 MB belleği olan kartlar (ESP-01, ESP-01S, Sonoff). Sonrası panelden: kombi ya da priz / röle / sensör', minFlashKB: 1024,
+    ap: 'AkilliEv-TEMEL-xxxx', user: 'cihaz', id: 'otomatik',
+    hw: 'Telefonla kurulum ağına bağlanıp sadece Wi‑Fi adı ve şifresini yaz. Sonra panelde Cihazlar > Yeni cihaz bulundu kutusundan ne olarak kullanacağını seç.',
+  },
   oda: {
     title: 'Oda ünitesi', desc: 'ESP-12 + OLED + sıcaklık sensörü, prizden beslenir', minFlashKB: 4096,
     ap: 'AkilliEv-ODA-xxxx', user: 'oda', id: 'oda1',
@@ -92,15 +102,13 @@ function sec(key) {
 function degerleriYaz() {
   if (!secili) return;
   const d = DEVS[secili];
+  const oto = d.id === 'otomatik';
   const rows = [
-    ['Wi-Fi adı / şifresi', 'Evin 2.4 GHz ağı (gizliyse adını elle yaz)'],
-    ['Sunucu adresi', esc($('tx6').value.trim() || '192.168.9.230')],
-    ['Sunucu portu', '1883'],
-    ['MQTT kullanıcı', esc(d.user)],
-    ['MQTT parola', `<b>${esc(d.user)}</b> satırındaki parola (device-credentials.txt)`],
-    ['Cihaz kodu / Ev kodu', `${esc(d.id)} / ev1 (ev kodunu değiştirme)`],
-    ['Donanım bölümü', esc(d.hw)],
+    ['Wi-Fi adı / şifresi', 'Evin 2.4 GHz ağı (gizliyse adını elle yaz). Sadece bunu yazarsın.'],
+    ['Sunucu adresi ve MQTT parolası', '<b>Yazma.</b> Önce panelde <b>Ayarlar &gt; Cihaz eşleştirme &gt; Eşleştirmeyi aç</b> düğmesine bas, cihaz kendisi bulur ve alır.'],
   ];
+  if (!oto) rows.push(['Cihaz kodu', esc(d.id) + (d.user === 'cihaz' ? '' : '  (değiştirme)')]);
+  rows.push(['Donanım bölümü', esc(d.hw)]);
   $('degerler').innerHTML = rows.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
   $('apAd').textContent = d.ap;
 }

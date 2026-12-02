@@ -1,0 +1,717 @@
+{
+ "oda": {
+  "opts": [
+   {
+    "key": "ekran",
+    "label": "Ekran tipi",
+    "def": "sh1106",
+    "choices": [
+     "yok",
+     "sh1106",
+     "ssd1306",
+     "ssd1306_128x32",
+     "ssd1306_64x48",
+     "ssd1306_72x40",
+     "ssd1306_96x16",
+     "pcd8544",
+     "max7219_32x8",
+     "max7219_8x8"
+    ]
+   },
+   {
+    "key": "gorunum",
+    "label": "Ekran gorunumu (klasik: sicaklik+durum, buyuk: sadece sicaklik, detay, grafik, donen: sirayla, kayan: kayan yazi)",
+    "def": "klasik",
+    "choices": [
+     "klasik",
+     "buyuk",
+     "detay",
+     "grafik",
+     "donen",
+     "kayan"
+    ]
+   },
+   {
+    "key": "ekran_donus",
+    "label": "Ekrani 180 derece cevir",
+    "def": "0",
+    "choices": [
+     "0",
+     "180"
+    ]
+   },
+   {
+    "key": "sda",
+    "label": "I2C SDA pini (OLED + AHT10)",
+    "def": "4",
+    "choices": null
+   },
+   {
+    "key": "scl",
+    "label": "I2C SCL pini",
+    "def": "5",
+    "choices": null
+   },
+   {
+    "key": "ds_pin",
+    "label": "DS18B20 veri pini",
+    "def": "14",
+    "choices": null
+   },
+   {
+    "key": "dht_pin",
+    "label": "DHT11 veri pini",
+    "def": "2",
+    "choices": null
+   },
+   {
+    "key": "btn_ust",
+    "label": "Buton + pini (diger ucu GND)",
+    "def": "12",
+    "choices": null
+   },
+   {
+    "key": "btn_alt",
+    "label": "Buton - pini (diger ucu GND)",
+    "def": "13",
+    "choices": null
+   },
+   {
+    "key": "ekran_clk",
+    "label": "SPI ekran (Nokia / MAX7219): CLK pini",
+    "def": "5",
+    "choices": null
+   },
+   {
+    "key": "ekran_din",
+    "label": "SPI ekran: DIN (MOSI) pini",
+    "def": "4",
+    "choices": null
+   },
+   {
+    "key": "ekran_cs",
+    "label": "SPI ekran: CS (CE/LOAD) pini",
+    "def": "15",
+    "choices": null
+   },
+   {
+    "key": "ekran_dc",
+    "label": "Nokia: DC pini",
+    "def": "16",
+    "choices": null
+   },
+   {
+    "key": "ekran_rst",
+    "label": "Nokia: RST pini",
+    "def": "2",
+    "choices": null
+   },
+   {
+    "key": "ekran_bl",
+    "label": "Nokia: arka isik pini (-1: yok)",
+    "def": "-1",
+    "choices": null
+   }
+  ],
+  "presets": [
+   {
+    "name": "ESP-12, OLED 1.3 inc 128x64 (SH1106) - varsayilan",
+    "kv": "ekran=sh1106;gorunum=klasik;sda=4;scl=5;ds_pin=14;dht_pin=2;btn_ust=12;btn_alt=13"
+   },
+   {
+    "name": "ESP-12, OLED 0.96 inc 128x64 (SSD1306)",
+    "kv": "ekran=ssd1306;gorunum=klasik;sda=4;scl=5;ds_pin=14;dht_pin=2;btn_ust=12;btn_alt=13"
+   },
+   {
+    "name": "ESP-12, OLED 0.91 inc 128x32 (SSD1306)",
+    "kv": "ekran=ssd1306_128x32;gorunum=klasik;sda=4;scl=5;ds_pin=14;dht_pin=2;btn_ust=12;btn_alt=13"
+   },
+   {
+    "name": "ESP-12, OLED 0.66 inc 64x48 (SSD1306)",
+    "kv": "ekran=ssd1306_64x48;gorunum=klasik;sda=4;scl=5;ds_pin=14;dht_pin=2;btn_ust=12;btn_alt=13"
+   },
+   {
+    "name": "ESP-12, OLED 0.42 inc 72x40 (SSD1306)",
+    "kv": "ekran=ssd1306_72x40;gorunum=klasik;sda=4;scl=5;ds_pin=14;dht_pin=2;btn_ust=12;btn_alt=13"
+   },
+   {
+    "name": "ESP-12, OLED 0.69 inc 96x16 (SSD1306)",
+    "kv": "ekran=ssd1306_96x16;gorunum=klasik;sda=4;scl=5;ds_pin=14;dht_pin=2;btn_ust=12;btn_alt=13"
+   },
+   {
+    "name": "ESP-12, Nokia 3310/5110 84x48 (PCD8544)",
+    "kv": "ekran=pcd8544;gorunum=klasik;ekran_clk=5;ekran_din=4;ekran_cs=15;ekran_dc=16;ekran_rst=2;ekran_bl=-1;ds_pin=14;btn_ust=12;btn_alt=13"
+   },
+   {
+    "name": "ESP-12, nokta matris 32x8 (4 x MAX7219)",
+    "kv": "ekran=max7219_32x8;gorunum=klasik;ekran_clk=5;ekran_din=4;ekran_cs=15;ds_pin=14;btn_ust=12;btn_alt=13"
+   },
+   {
+    "name": "ESP-12, nokta matris 8x8 (1 x MAX7219)",
+    "kv": "ekran=max7219_8x8;gorunum=kayan;ekran_clk=5;ekran_din=4;ekran_cs=15;ds_pin=14;btn_ust=12;btn_alt=13"
+   },
+   {
+    "name": "ESP-12, ekransiz",
+    "kv": "ekran=yok;sda=4;scl=5;ds_pin=14;dht_pin=2;btn_ust=12;btn_alt=13"
+   }
+  ]
+ },
+ "oda_pil": {
+  "opts": [
+   {
+    "key": "ekran",
+    "label": "Ekran tipi",
+    "def": "sh1106",
+    "choices": [
+     "yok",
+     "sh1106",
+     "ssd1306",
+     "ssd1306_128x32",
+     "ssd1306_64x48",
+     "ssd1306_72x40",
+     "ssd1306_96x16",
+     "pcd8544",
+     "max7219_32x8",
+     "max7219_8x8"
+    ]
+   },
+   {
+    "key": "gorunum",
+    "label": "Ekran gorunumu (klasik: sicaklik+durum, buyuk: sadece sicaklik, detay, grafik, donen: sirayla, kayan: kayan yazi)",
+    "def": "klasik",
+    "choices": [
+     "klasik",
+     "buyuk",
+     "detay",
+     "grafik",
+     "donen",
+     "kayan"
+    ]
+   },
+   {
+    "key": "ekran_donus",
+    "label": "Ekrani 180 derece cevir",
+    "def": "0",
+    "choices": [
+     "0",
+     "180"
+    ]
+   },
+   {
+    "key": "sda",
+    "label": "I2C SDA pini (OLED + AHT10)",
+    "def": "4",
+    "choices": null
+   },
+   {
+    "key": "scl",
+    "label": "I2C SCL pini",
+    "def": "5",
+    "choices": null
+   },
+   {
+    "key": "ds_pin",
+    "label": "DS18B20 veri pini",
+    "def": "14",
+    "choices": null
+   },
+   {
+    "key": "dht_pin",
+    "label": "DHT11 veri pini",
+    "def": "2",
+    "choices": null
+   },
+   {
+    "key": "btn_ust",
+    "label": "Buton + pini (diger ucu GND)",
+    "def": "12",
+    "choices": null
+   },
+   {
+    "key": "btn_alt",
+    "label": "Buton - pini (diger ucu GND)",
+    "def": "13",
+    "choices": null
+   },
+   {
+    "key": "ekran_clk",
+    "label": "SPI ekran (Nokia / MAX7219): CLK pini",
+    "def": "5",
+    "choices": null
+   },
+   {
+    "key": "ekran_din",
+    "label": "SPI ekran: DIN (MOSI) pini",
+    "def": "4",
+    "choices": null
+   },
+   {
+    "key": "ekran_cs",
+    "label": "SPI ekran: CS (CE/LOAD) pini",
+    "def": "15",
+    "choices": null
+   },
+   {
+    "key": "ekran_dc",
+    "label": "Nokia: DC pini",
+    "def": "16",
+    "choices": null
+   },
+   {
+    "key": "ekran_rst",
+    "label": "Nokia: RST pini",
+    "def": "2",
+    "choices": null
+   },
+   {
+    "key": "ekran_bl",
+    "label": "Nokia: arka isik pini (-1: yok)",
+    "def": "-1",
+    "choices": null
+   },
+   {
+    "key": "pil_kimya",
+    "label": "Pil turu",
+    "def": "alkalin2",
+    "choices": [
+     "alkalin2",
+     "liion"
+    ]
+   },
+   {
+    "key": "bolucu",
+    "label": "Bolucu orani (R1+R2)/R2, yalniz 18650 surumu",
+    "def": "4.3",
+    "choices": null
+   },
+   {
+    "key": "adc_tam",
+    "label": "A0 tam olcek gerilimi (V; cilplak ESP-12: 1.0)",
+    "def": "1.0",
+    "choices": null
+   },
+   {
+    "key": "pil_kalibre",
+    "label": "Pil okuma carpani (multimetre/ekran)",
+    "def": "1.0",
+    "choices": null
+   },
+   {
+    "key": "hizli_wifi",
+    "label": "Hizli Wi-Fi baglanma",
+    "def": "evet",
+    "choices": [
+     "evet",
+     "hayir"
+    ]
+   },
+   {
+    "key": "tx_guc",
+    "label": "Wi-Fi verici gucu (dBm, 10-20.5)",
+    "def": "20.5",
+    "choices": null
+   }
+  ],
+  "presets": [
+   {
+    "name": "ESP-12, OLED 1.3 inc 128x64 (SH1106) - varsayilan",
+    "kv": "ekran=sh1106;gorunum=klasik;sda=4;scl=5;ds_pin=14;dht_pin=2;btn_ust=12;btn_alt=13"
+   },
+   {
+    "name": "ESP-12, OLED 0.96 inc 128x64 (SSD1306)",
+    "kv": "ekran=ssd1306;gorunum=klasik;sda=4;scl=5;ds_pin=14;dht_pin=2;btn_ust=12;btn_alt=13"
+   },
+   {
+    "name": "ESP-12, OLED 0.91 inc 128x32 (SSD1306)",
+    "kv": "ekran=ssd1306_128x32;gorunum=klasik;sda=4;scl=5;ds_pin=14;dht_pin=2;btn_ust=12;btn_alt=13"
+   },
+   {
+    "name": "ESP-12, OLED 0.66 inc 64x48 (SSD1306)",
+    "kv": "ekran=ssd1306_64x48;gorunum=klasik;sda=4;scl=5;ds_pin=14;dht_pin=2;btn_ust=12;btn_alt=13"
+   },
+   {
+    "name": "ESP-12, OLED 0.42 inc 72x40 (SSD1306)",
+    "kv": "ekran=ssd1306_72x40;gorunum=klasik;sda=4;scl=5;ds_pin=14;dht_pin=2;btn_ust=12;btn_alt=13"
+   },
+   {
+    "name": "ESP-12, OLED 0.69 inc 96x16 (SSD1306)",
+    "kv": "ekran=ssd1306_96x16;gorunum=klasik;sda=4;scl=5;ds_pin=14;dht_pin=2;btn_ust=12;btn_alt=13"
+   },
+   {
+    "name": "ESP-12, Nokia 3310/5110 84x48 (PCD8544)",
+    "kv": "ekran=pcd8544;gorunum=klasik;ekran_clk=5;ekran_din=4;ekran_cs=15;ekran_dc=16;ekran_rst=2;ekran_bl=-1;ds_pin=14;btn_ust=12;btn_alt=13"
+   },
+   {
+    "name": "ESP-12, nokta matris 32x8 (4 x MAX7219)",
+    "kv": "ekran=max7219_32x8;gorunum=klasik;ekran_clk=5;ekran_din=4;ekran_cs=15;ds_pin=14;btn_ust=12;btn_alt=13"
+   },
+   {
+    "name": "ESP-12, nokta matris 8x8 (1 x MAX7219)",
+    "kv": "ekran=max7219_8x8;gorunum=kayan;ekran_clk=5;ekran_din=4;ekran_cs=15;ds_pin=14;btn_ust=12;btn_alt=13"
+   },
+   {
+    "name": "ESP-12, ekransiz",
+    "kv": "ekran=yok;sda=4;scl=5;ds_pin=14;dht_pin=2;btn_ust=12;btn_alt=13"
+   }
+  ]
+ },
+ "oda_pil_li": {
+  "opts": [
+   {
+    "key": "ekran",
+    "label": "Ekran tipi",
+    "def": "sh1106",
+    "choices": [
+     "yok",
+     "sh1106",
+     "ssd1306",
+     "ssd1306_128x32",
+     "ssd1306_64x48",
+     "ssd1306_72x40",
+     "ssd1306_96x16",
+     "pcd8544",
+     "max7219_32x8",
+     "max7219_8x8"
+    ]
+   },
+   {
+    "key": "gorunum",
+    "label": "Ekran gorunumu (klasik: sicaklik+durum, buyuk: sadece sicaklik, detay, grafik, donen: sirayla, kayan: kayan yazi)",
+    "def": "klasik",
+    "choices": [
+     "klasik",
+     "buyuk",
+     "detay",
+     "grafik",
+     "donen",
+     "kayan"
+    ]
+   },
+   {
+    "key": "ekran_donus",
+    "label": "Ekrani 180 derece cevir",
+    "def": "0",
+    "choices": [
+     "0",
+     "180"
+    ]
+   },
+   {
+    "key": "sda",
+    "label": "I2C SDA pini (OLED + AHT10)",
+    "def": "4",
+    "choices": null
+   },
+   {
+    "key": "scl",
+    "label": "I2C SCL pini",
+    "def": "5",
+    "choices": null
+   },
+   {
+    "key": "ds_pin",
+    "label": "DS18B20 veri pini",
+    "def": "14",
+    "choices": null
+   },
+   {
+    "key": "dht_pin",
+    "label": "DHT11 veri pini",
+    "def": "2",
+    "choices": null
+   },
+   {
+    "key": "btn_ust",
+    "label": "Buton + pini (diger ucu GND)",
+    "def": "12",
+    "choices": null
+   },
+   {
+    "key": "btn_alt",
+    "label": "Buton - pini (diger ucu GND)",
+    "def": "13",
+    "choices": null
+   },
+   {
+    "key": "ekran_clk",
+    "label": "SPI ekran (Nokia / MAX7219): CLK pini",
+    "def": "5",
+    "choices": null
+   },
+   {
+    "key": "ekran_din",
+    "label": "SPI ekran: DIN (MOSI) pini",
+    "def": "4",
+    "choices": null
+   },
+   {
+    "key": "ekran_cs",
+    "label": "SPI ekran: CS (CE/LOAD) pini",
+    "def": "15",
+    "choices": null
+   },
+   {
+    "key": "ekran_dc",
+    "label": "Nokia: DC pini",
+    "def": "16",
+    "choices": null
+   },
+   {
+    "key": "ekran_rst",
+    "label": "Nokia: RST pini",
+    "def": "2",
+    "choices": null
+   },
+   {
+    "key": "ekran_bl",
+    "label": "Nokia: arka isik pini (-1: yok)",
+    "def": "-1",
+    "choices": null
+   },
+   {
+    "key": "pil_kimya",
+    "label": "Pil turu",
+    "def": "alkalin2",
+    "choices": [
+     "alkalin2",
+     "liion"
+    ]
+   },
+   {
+    "key": "bolucu",
+    "label": "Bolucu orani (R1+R2)/R2, yalniz 18650 surumu",
+    "def": "4.3",
+    "choices": null
+   },
+   {
+    "key": "adc_tam",
+    "label": "A0 tam olcek gerilimi (V; cilplak ESP-12: 1.0)",
+    "def": "1.0",
+    "choices": null
+   },
+   {
+    "key": "pil_kalibre",
+    "label": "Pil okuma carpani (multimetre/ekran)",
+    "def": "1.0",
+    "choices": null
+   },
+   {
+    "key": "hizli_wifi",
+    "label": "Hizli Wi-Fi baglanma",
+    "def": "evet",
+    "choices": [
+     "evet",
+     "hayir"
+    ]
+   },
+   {
+    "key": "tx_guc",
+    "label": "Wi-Fi verici gucu (dBm, 10-20.5)",
+    "def": "20.5",
+    "choices": null
+   }
+  ],
+  "presets": [
+   {
+    "name": "ESP-12, OLED 1.3 inc 128x64 (SH1106) - varsayilan",
+    "kv": "ekran=sh1106;gorunum=klasik;sda=4;scl=5;ds_pin=14;dht_pin=2;btn_ust=12;btn_alt=13"
+   },
+   {
+    "name": "ESP-12, OLED 0.96 inc 128x64 (SSD1306)",
+    "kv": "ekran=ssd1306;gorunum=klasik;sda=4;scl=5;ds_pin=14;dht_pin=2;btn_ust=12;btn_alt=13"
+   },
+   {
+    "name": "ESP-12, OLED 0.91 inc 128x32 (SSD1306)",
+    "kv": "ekran=ssd1306_128x32;gorunum=klasik;sda=4;scl=5;ds_pin=14;dht_pin=2;btn_ust=12;btn_alt=13"
+   },
+   {
+    "name": "ESP-12, OLED 0.66 inc 64x48 (SSD1306)",
+    "kv": "ekran=ssd1306_64x48;gorunum=klasik;sda=4;scl=5;ds_pin=14;dht_pin=2;btn_ust=12;btn_alt=13"
+   },
+   {
+    "name": "ESP-12, OLED 0.42 inc 72x40 (SSD1306)",
+    "kv": "ekran=ssd1306_72x40;gorunum=klasik;sda=4;scl=5;ds_pin=14;dht_pin=2;btn_ust=12;btn_alt=13"
+   },
+   {
+    "name": "ESP-12, OLED 0.69 inc 96x16 (SSD1306)",
+    "kv": "ekran=ssd1306_96x16;gorunum=klasik;sda=4;scl=5;ds_pin=14;dht_pin=2;btn_ust=12;btn_alt=13"
+   },
+   {
+    "name": "ESP-12, Nokia 3310/5110 84x48 (PCD8544)",
+    "kv": "ekran=pcd8544;gorunum=klasik;ekran_clk=5;ekran_din=4;ekran_cs=15;ekran_dc=16;ekran_rst=2;ekran_bl=-1;ds_pin=14;btn_ust=12;btn_alt=13"
+   },
+   {
+    "name": "ESP-12, nokta matris 32x8 (4 x MAX7219)",
+    "kv": "ekran=max7219_32x8;gorunum=klasik;ekran_clk=5;ekran_din=4;ekran_cs=15;ds_pin=14;btn_ust=12;btn_alt=13"
+   },
+   {
+    "name": "ESP-12, nokta matris 8x8 (1 x MAX7219)",
+    "kv": "ekran=max7219_8x8;gorunum=kayan;ekran_clk=5;ekran_din=4;ekran_cs=15;ds_pin=14;btn_ust=12;btn_alt=13"
+   },
+   {
+    "name": "ESP-12, ekransiz",
+    "kv": "ekran=yok;sda=4;scl=5;ds_pin=14;dht_pin=2;btn_ust=12;btn_alt=13"
+   }
+  ]
+ },
+ "genel": {
+  "opts": [
+   {
+    "key": "rol_pin",
+    "label": "Role pini (GPIO no, yoksa -1)",
+    "def": "2",
+    "choices": null
+   },
+   {
+    "key": "rol_low",
+    "label": "Role dusuk seviyede mi ceker (low-trigger)",
+    "def": "evet",
+    "choices": [
+     "evet",
+     "hayir"
+    ]
+   },
+   {
+    "key": "rol_acilis",
+    "label": "Acilista role",
+    "def": "kapali",
+    "choices": [
+     "kapali",
+     "acik"
+    ]
+   },
+   {
+    "key": "oto_kapat",
+    "label": "Role otomatik kapanma (sn, 0 = kapali)",
+    "def": "0",
+    "choices": null
+   },
+   {
+    "key": "dugme_pin",
+    "label": "Buton pini (yoksa -1; diger ucu GND)",
+    "def": "-1",
+    "choices": null
+   },
+   {
+    "key": "anahtar_pin",
+    "label": "Harici duvar anahtari pini (yoksa -1)",
+    "def": "-1",
+    "choices": null
+   },
+   {
+    "key": "led_pin",
+    "label": "Durum LED pini (yoksa -1)",
+    "def": "-1",
+    "choices": null
+   },
+   {
+    "key": "led_low",
+    "label": "LED dusuk seviyede yanar",
+    "def": "evet",
+    "choices": [
+     "evet",
+     "hayir"
+    ]
+   },
+   {
+    "key": "sensor",
+    "label": "Sensor",
+    "def": "yok",
+    "choices": [
+     "yok",
+     "ds18b20",
+     "dht11",
+     "dht22",
+     "aht10",
+     "sht3x"
+    ]
+   },
+   {
+    "key": "sensor_pin",
+    "label": "DS18B20 / DHT veri pini",
+    "def": "0",
+    "choices": null
+   },
+   {
+    "key": "sda",
+    "label": "I2C SDA pini (AHT10, SHT3x, ekran)",
+    "def": "4",
+    "choices": null
+   },
+   {
+    "key": "scl",
+    "label": "I2C SCL pini",
+    "def": "5",
+    "choices": null
+   },
+   {
+    "key": "periyot",
+    "label": "Olcum araligi (sn)",
+    "def": "30",
+    "choices": null
+   },
+   {
+    "key": "ofset",
+    "label": "Sicaklik duzeltmesi (derece, orn -0.5)",
+    "def": "0",
+    "choices": null
+   },
+   {
+    "key": "ekran",
+    "label": "OLED ekran (I2C)",
+    "def": "yok",
+    "choices": [
+     "yok",
+     "ssd1306",
+     "sh1106"
+    ]
+   }
+  ],
+  "presets": [
+   {
+    "name": "Sonoff Basic / R2 / R3",
+    "kv": "rol_pin=12;rol_low=hayir;dugme_pin=0;anahtar_pin=-1;led_pin=13;led_low=evet;sensor=yok;ekran=yok"
+   },
+   {
+    "name": "Sonoff TH10 / TH16 (DS18B20)",
+    "kv": "rol_pin=12;rol_low=hayir;dugme_pin=0;anahtar_pin=-1;led_pin=13;led_low=evet;sensor=ds18b20;sensor_pin=14;ekran=yok"
+   },
+   {
+    "name": "Sonoff TH10 / TH16 (AM2301)",
+    "kv": "rol_pin=12;rol_low=hayir;dugme_pin=0;anahtar_pin=-1;led_pin=13;led_low=evet;sensor=dht22;sensor_pin=14;ekran=yok"
+   },
+   {
+    "name": "Sonoff Mini / Mini R2",
+    "kv": "rol_pin=12;rol_low=hayir;dugme_pin=0;anahtar_pin=4;led_pin=13;led_low=evet;sensor=yok;ekran=yok"
+   },
+   {
+    "name": "ESP-01 + role (GPIO2)",
+    "kv": "rol_pin=2;rol_low=evet;dugme_pin=-1;anahtar_pin=-1;led_pin=-1;sensor=yok;ekran=yok"
+   },
+   {
+    "name": "ESP-01 + role (GPIO2) + DS18B20 (GPIO0)",
+    "kv": "rol_pin=2;rol_low=evet;dugme_pin=-1;anahtar_pin=-1;led_pin=-1;sensor=ds18b20;sensor_pin=0;ekran=yok"
+   },
+   {
+    "name": "ESP-12 + role (GPIO12) + AHT10",
+    "kv": "rol_pin=12;rol_low=evet;dugme_pin=13;anahtar_pin=-1;led_pin=-1;sensor=aht10;sda=4;scl=5;ekran=yok"
+   },
+   {
+    "name": "ESP-12 sadece sensor: AHT10",
+    "kv": "rol_pin=-1;dugme_pin=-1;anahtar_pin=-1;led_pin=-1;sensor=aht10;sda=4;scl=5;ekran=yok"
+   },
+   {
+    "name": "ESP-12 sadece sensor: DS18B20",
+    "kv": "rol_pin=-1;dugme_pin=-1;anahtar_pin=-1;led_pin=-1;sensor=ds18b20;sensor_pin=14;ekran=yok"
+   },
+   {
+    "name": "ESP-12 + OLED(1.3\") + AHT10",
+    "kv": "rol_pin=-1;dugme_pin=-1;anahtar_pin=-1;led_pin=-1;sensor=aht10;sda=4;scl=5;ekran=sh1106"
+   }
+  ]
+ },
+ "kombi": {
+  "opts": [],
+  "presets": []
+ }
+}

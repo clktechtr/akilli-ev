@@ -9,6 +9,7 @@ const esbuild = require('esbuild');
   const man = JSON.parse(fs.readFileSync(path.join(binDir, 'manifest.json'), 'utf8'));
   const fw = {};
   for (const [k, m] of Object.entries(man)) {
+    if (/_12$/.test(k) && k !== 'temel_12') continue; // kablosuzla gelen 4 MB rol yazilimlari yukleyiciye gomulmez
     const bin = fs.readFileSync(path.join(binDir, m.file));
     fw[k] = { version: m.version, label: m.label, size: bin.length, b64: bin.toString('base64') };
   }

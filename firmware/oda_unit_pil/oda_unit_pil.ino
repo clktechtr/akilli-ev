@@ -35,7 +35,7 @@
     ev1/oda/hedef    <-> "22.0" (retained)    ev1/kombi/durum, ev1/kombi/online <- (retained, sadece ekran icin)
 */
 
-#define AO_FW_VERSION   "2.3.0"
+#define AO_FW_VERSION   "2.4.0"
 #define AO_TYPE         "odapil"
 #define AO_DEFAULT_ID   "oda1"
 #define AO_DEFAULT_USER "oda"
@@ -116,7 +116,8 @@ ADC_MODE(ADC_VCC);
   #define DBG(...) do {} while (0)
 #endif
 
-static char T_SIC[40], T_HEDEF[40], T_AYAR[40], T_KDURUM[40], T_KONLINE[40], T_FW[40], T_FWDURUM[40];
+static char T_SIC[40], T_HEDEF[40], T_AYAR[40], T_KDURUM[40], T_KONLINE[40], T_FW[40], T_FWDURUM[40], T_DON[40], T_DKOM[40], T_DDUR[40];
+static char donPending[260]; static bool donPendingSet = false;
 static char fwPending[240]; static bool fwPendingSet = false;
 #if BATT_MODE == BATT_VCC
 #define FWK "oda_pil"
@@ -127,6 +128,7 @@ static void buildTopics() {
   aoTopic(T_SIC, sizeof(T_SIC), "oda/sicaklik"); aoTopic(T_HEDEF, sizeof(T_HEDEF), "oda/hedef"); aoTopic(T_AYAR, sizeof(T_AYAR), "oda/ayar");
   aoTopic(T_KDURUM, sizeof(T_KDURUM), "kombi/durum"); aoTopic(T_KONLINE, sizeof(T_KONLINE), "kombi/online");
   aoTopic(T_FW, sizeof(T_FW), "oda/fw"); aoTopic(T_FWDURUM, sizeof(T_FWDURUM), "oda/fwdurum");
+  aoTopic(T_DON, sizeof(T_DON), "oda/donanim"); aoTopic(T_DKOM, sizeof(T_DKOM), "oda/donanimkomut"); aoTopic(T_DDUR, sizeof(T_DDUR), "oda/donanimdurum");
 }
 
 static const char* const SENSOR_NAME[3] = {"ds18b20", "aht10", "dht11"};
@@ -493,7 +495,7 @@ static bool mqttConnect() {
   net.setBufferSizes(512, 512);
 #endif
   mqtt.setCallback(onMessage);
-  mqtt.setBufferSize(384);
+  mqtt.setBufferSize(768);
   mqtt.setSocketTimeout(5);
   mqtt.setKeepAlive(60);
 
@@ -515,11 +517,12 @@ static bool mqttConnect() {
 }
 
 static void onMessage(char* topic, byte* payload, unsigned int len) {
-  char buf[256];
+  char buf[280];
   if (len == 0 || len >= sizeof(buf)) return;
   memcpy(buf, payload, len);
   buf[len] = 0;
 
+  if (strcmp(topic, T_DKOM) == 0) { strncpy(donPending, buf, sizeof(donPending) - 1); donPending[sizeof(donPending) - 1] = 0; donPendingSet = true; return; }
   if (strcmp(topic, T_FW) == 0) { strcpy(fwPending, buf); fwPendingSet = true; return; }
   if (strcmp(topic, T_AYAR) == 0) {
     applyAyarJson(buf);
@@ -733,6 +736,7 @@ void setup() {
   // 5) sunucudaki ayari (ve dugme modunda hedefi) al
   mqtt.subscribe(T_AYAR);
   mqtt.subscribe(T_FW);
+  mqtt.subscribe(T_DKOM);                  // retained: pilli cihaz uyaninca alir
   if (interactive) {
     mqtt.subscribe(T_HEDEF);
     mqtt.subscribe(T_KDURUM);
@@ -754,12 +758,17 @@ void setup() {
   // 7) gonder
   publishReading(calT);
   mqtt.loop();
+  if (rtc.wakeCount <= 1 || rtc.wakeCount % 144 == 0) { aoCfgPublish(mqtt, T_DON); mqtt.loop(); }   // donanim bilgisi: acilista ve gunde bir (saklanan)
   if (cfgChanged) {
     saveFlashConfig();
     DBG("ayar degisti: kaydedildi\n");
   }
 
   // 7b) sunucudan yazilim guncelleme komutu varsa uygula (basarili olursa cihaz yeniden baslar)
+  if (donPendingSet) {                      // panelden donanim ayari: kaydet ve yeniden basla
+    donPendingSet = false;
+    if (aoCfgCommand(mqtt, T_DDUR, T_DKOM, donPending) == 1) { mqtt.loop(); delay(200); ESP.restart(); }
+  }
   if (fwPendingSet) handleFwCommand();
 
   // 8) dugme modu: ekran + hedef ayari

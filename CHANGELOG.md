@@ -2,6 +2,13 @@
 
 Her sürüm "## sürüm - tarih" başlığıyla başlar. Panelde "Güncelle" ekranında, kurulu sürümden yeni olan bölümler gösterilir.
 
+## 1.8.0 - 2026-12-02
+- **Temel yazılım:** Cihaza USB ile bir kez küçük "temel yazılım" yazılır (ESP-12 ve ESP-01 / Sonoff için ayrı). Cihaz panelde "Yeni cihaz bulundu" olarak çıkar, sen ne olarak kullanılacağını (oda ünitesi, pilli oda, kombi, priz / röle / sensör) ve ekran, sensör, tema varyasyonunu seçip onaylarsın; sunucu o rolün yazılımını ve ayarlarını cihaza kablosuz yükler. Ayrıntı: TEMEL.md.
+- **Uzaktan donanım ayarı:** Çalışan cihazların ekran, ekran teması, sensör ve pin ayarları panelden değişir (cihaz kartında "Donanım ayarı"). USB gerekmez.
+- **Güncelleme noktası:** Yazılımı eski kalan cihazın kartında ve Cihazlar sekmesinde nokta çıkar, "Güncelle" ile sunucu yeni yazılımı yükler.
+- Yükleyicide "Temel yazılım" seçenekleri eklendi, MQTT parolası artık yazılmıyor.
+- Cihaz yazılımları: oda ve pilli oda 2.4.0, kombi ve genel 2.3.0, temel 1.0.0. 4 MB'lık kartlar için kombi ve genel cihaz yazılımı ayrı derlendi.
+
 ## 1.7.0 - 2026-12-02
 - **Cihaz eşleştirme: MQTT parolası artık elle yazılmaz.** Panelde Ayarlar > Cihaz eşleştirme > "Eşleştirmeyi aç (10 dk)" düğmesine bas, sonra yeni cihazı aç ve kurulum sayfasına yalnızca Wi‑Fi adı ve şifresini yaz. Cihaz TX6'yı ağda kendisi bulur, kendi MQTT bilgisini alır ve kaydeder. Eşleştirme penceresi kısa sürelidir, yalnızca ev ağından ve yalnızca oda, kombi ve genel cihaz rolleri için çalışır.
 - Cihaz yazılımları: oda ve pilli oda 2.3.0, kombi ve genel cihaz 2.2.0. Kurulum sayfasında sunucu bilgileri "Gelişmiş" bölümüne taşındı. Oda ünitesi ekranı eşleşme beklerken bunu gösterir.

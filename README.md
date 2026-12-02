@@ -13,6 +13,7 @@ Oda ünitesi (ESP-12, prizli veya pilli) sıcaklığı ölçüp sunucuya yollar;
 |---|---|
 | `BASLANGIC.md` | **Önce bunu oku:** sıfırdan adım adım kurulum (her adımda "göreceksin / olmazsa") |
 | `DONANIM.md` | Parçalar, bağlantı şemaları, güvenlik, pin tabloları |
+| `TEMEL.md` | Temel yazılım: cihazı bir kez yaz, ne olarak kullanılacağını panelden seç, güncelleme ve ayarı kablosuz yap |
 | `EKRANLAR.md` | Desteklenen ekranlar (OLED, Nokia 3310, nokta matris), görünümler ve bağlantılar |
 | `SORUN-GIDERME.md` | Belirtiye göre hata çözümleri (derleme, yükleme, sunucu, panel, MQTT, sensör, röle, Sonoff, pil, bildirim) |
 | `SOZLUK.md` | Teknik terimlerin sade açıklaması |

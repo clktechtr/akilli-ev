@@ -46,7 +46,7 @@
 //   Panelden yazilim guncelleme: Ayarlar > Cihaz yazilimi.
 // (Kodla sabitlemek istersen DEFAULT_WIFI_SSID, DEFAULT_WIFI_PASS, DEFAULT_MQTT_HOST, DEFAULT_MQTT_PASS, DEFAULT_OTA_PASS tanimla;
 //  ilk acilista hafizaya yazilir. Paylasilan .bin'de BOS birak.)
-#define AO_FW_VERSION    "2.3.0"
+#define AO_FW_VERSION    "2.4.0"
 #define AO_TYPE          "oda"
 #define AO_DEFAULT_ID    "oda1"
 #define AO_DEFAULT_USER  "oda"
@@ -124,7 +124,8 @@ static void otaLoop() {
 static void otaLoop() {}
 #endif
 
-static char T_SIC[40], T_HEDEF[40], T_AYAR[40], T_ONLINE[40], T_KDURUM[40], T_KONLINE[40], T_FW[40], T_FWDURUM[40];
+static char T_SIC[40], T_HEDEF[40], T_AYAR[40], T_ONLINE[40], T_KDURUM[40], T_KONLINE[40], T_FW[40], T_FWDURUM[40], T_DON[40], T_DKOM[40], T_DDUR[40];
+static char donPending[260]; static bool donPendingSet = false;
 static void buildTopics() {
   aoTopic(T_SIC, sizeof(T_SIC), "oda/sicaklik");
   aoTopic(T_HEDEF, sizeof(T_HEDEF), "oda/hedef");
@@ -134,6 +135,7 @@ static void buildTopics() {
   aoTopic(T_KONLINE, sizeof(T_KONLINE), "kombi/online");
   aoTopic(T_FW, sizeof(T_FW), "oda/fw");
   aoTopic(T_FWDURUM, sizeof(T_FWDURUM), "oda/fwdurum");
+  aoTopic(T_DON, sizeof(T_DON), "oda/donanim"); aoTopic(T_DKOM, sizeof(T_DKOM), "oda/donanimkomut"); aoTopic(T_DDUR, sizeof(T_DDUR), "oda/donanimdurum");
 }
 static char fwPending[224];
 static bool fwPendingSet = false;
@@ -387,7 +389,9 @@ void onMessage(char* topic, byte* payload, unsigned int len) {
   msg.reserve(len + 1);
   for (unsigned int i = 0; i < len; i++) msg += (char)payload[i];
 
-  if (t == T_FW) {                      // guncelleme komutu: callback icinde degil, dongude calistirilir
+  if (t == T_DKOM) {
+    strncpy(donPending, msg.c_str(), sizeof(donPending) - 1); donPending[sizeof(donPending) - 1] = 0; donPendingSet = true;
+  } else if (t == T_FW) {                      // guncelleme komutu: callback icinde degil, dongude calistirilir
     strncpy(fwPending, msg.c_str(), sizeof(fwPending) - 1);
     fwPending[sizeof(fwPending) - 1] = 0;
     fwPendingSet = true;
@@ -433,6 +437,8 @@ void connectMqtt() {
     mqtt.subscribe(T_KDURUM);
     mqtt.subscribe(T_KONLINE);
     mqtt.subscribe(T_FW);
+    mqtt.subscribe(T_DKOM);
+    aoCfgPublish(mqtt, T_DON);
     Serial.println(F("MQTT baglandi"));
   }
 }
@@ -537,7 +543,7 @@ void setup() {
   Serial.printf("Oda v%s  kod=%s  sunucu=%s:%d  kurulum=%s\n", AO_FW_VERSION, cfg.devId, cfg.host, cfg.port, aoConfigured() ? "tamam" : "YOK (kurulum agi acik)");
   mqtt.setServer(cfg.host, cfg.port);
   mqtt.setCallback(onMessage);
-  mqtt.setBufferSize(512);
+  mqtt.setBufferSize(768);
   mqtt.setKeepAlive(30);
 
   wakeDisplay();
@@ -549,6 +555,10 @@ void loop() {
   otaLoop();
   connectMqtt();
   if (mqtt.connected()) mqtt.loop();
+  if (donPendingSet) {                    // panelden donanim ayari (ekran, sensor, pin...)
+    donPendingSet = false;
+    if (mqtt.connected() && aoCfgCommand(mqtt, T_DDUR, T_DKOM, donPending) == 1) aoRestartAt = millis() + 600UL;
+  }
   if (fwPendingSet) {                     // sunucudan yazilim guncelleme komutu
     fwPendingSet = false;
     if (mqtt.connected()) aoFwCommand(mqtt, T_FWDURUM, fwPending, otaSafeState);
