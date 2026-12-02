@@ -35,7 +35,7 @@
     ev1/oda/hedef    <-> "22.0" (retained)    ev1/kombi/durum, ev1/kombi/online <- (retained, sadece ekran icin)
 */
 
-#define AO_FW_VERSION   "2.1.0"
+#define AO_FW_VERSION   "2.2.0"
 #define AO_TYPE         "odapil"
 #define AO_DEFAULT_ID   "oda1"
 #define AO_DEFAULT_USER "oda"
@@ -56,6 +56,7 @@ extern "C" {
 #include "user_interface.h"
 }
 #include "akilli_ortak.h"
+#include "ao_ekran.h"
 
 #define BATT_NONE       0
 #define BATT_VCC        1     // ESP.getVcc(): pil dogrudan modulu besliyor, A0 bos
@@ -136,8 +137,7 @@ static const char* const SENSOR_NAME[3] = {"ds18b20", "aht10", "dht11"};
 #endif
 PubSubClient mqtt(net);
 
-static U8G2* gOled = nullptr;
-#define u8g2 (*gOled)
+static AoEkran ekran;   // ekran tipi ve gorunum kurulum sayfasindan secilir (ao_ekran.h)
 OneWire oneWire;
 DallasTemperature ds(&oneWire);
 Adafruit_AHTX0 aht;
@@ -164,8 +164,7 @@ static void applyHardware() {
   if (aoGoodPin(v = aoOptInt("btn_ust", 12)) && v != 16) PIN_BTN_UP = v;
   if (aoGoodPin(v = aoOptInt("btn_alt", 13)) && v != 16) PIN_BTN_DOWN = v;
   oledVar = !aoOptIs("ekran", "yok");
-  gOled = aoOptIs("ekran", "ssd1306") ? (U8G2*)new U8G2_SSD1306_128X64_NONAME_F_HW_I2C(U8G2_R0, U8X8_PIN_NONE)
-                                      : (U8G2*)new U8G2_SH1106_128X64_NONAME_F_HW_I2C(U8G2_R0, U8X8_PIN_NONE);
+  ekran.grafikYok = true;
   oneWire.begin(PIN_DS18B20);
   gDht = new DHT(PIN_DHT, DHT11);
   optLiion = aoOptIs("pil_kimya", "liion");
@@ -561,36 +560,18 @@ static void publishHedef() {
 
 // ---------------------------------------------------------------- ekran ve dugmeler (sadece RESET sonrasi)
 static void drawScreen() {
-  char line[28];
-  u8g2.clearBuffer();
-  u8g2.setFont(u8g2_font_6x10_tf);
-  if (battPct >= 0) snprintf(line, sizeof(line), "PIL %%%d %.1fV", battPct, battV);
-  else snprintf(line, sizeof(line), "%s", SENSOR_NAME[rtc.sensor]);
-  u8g2.drawStr(0, 9, line);
-  const char* netTxt = mqtt.connected() ? "ONLINE" : "SUNUCU YOK";
-  u8g2.drawStr(128 - u8g2.getStrWidth(netTxt), 9, netTxt);
-
-  if (!isnan(shownT)) {
-    char tb[12];
-    snprintf(tb, sizeof(tb), "%.1f", shownT);
-    u8g2.setFont(u8g2_font_logisoso28_tn);
-    u8g2.drawStr(4, 46, tb);
-    int w = u8g2.getStrWidth(tb);
-    u8g2.setFont(u8g2_font_6x10_tf);
-    u8g2.drawGlyph(4 + w + 4, 22, 0xb0);
-    u8g2.drawStr(4 + w + 11, 22, "C");
-  } else {
-    u8g2.setFont(u8g2_font_helvB12_tr);
-    u8g2.drawStr(4, 38, "SENSOR YOK");
-  }
-
-  u8g2.drawHLine(0, 51, 128);
-  u8g2.setFont(u8g2_font_6x10_tf);
-  snprintf(line, sizeof(line), "H:%.1f", rtc.hedef);
-  u8g2.drawStr(0, 63, line);
-  const char* k = !kombiOnline ? "KOMBI:YOK" : (kombiOn ? "KOMBI:ACIK" : "KOMBI:KAPALI");
-  u8g2.drawStr(128 - u8g2.getStrWidth(k), 63, k);
-  u8g2.sendBuffer();
+  AoEkranVeri v;
+  v.taze = !isnan(shownT);
+  v.t = shownT;
+  v.nem = NAN;
+  v.hedef = rtc.hedef;
+  v.modKapali = false;
+  v.kombiBilinmez = !kombiOnline;
+  v.kombiAcik = kombiOn;
+  v.wifi = true;
+  v.sunucu = mqtt.connected();
+  v.sensor = SENSOR_NAME[rtc.sensor];
+  ekran.ciz(v);
 }
 
 // +1 / -1: basildi (veya basili tutulurken tekrar), 0: yok
@@ -628,11 +609,11 @@ static void interactiveSession() {
       lastAct = dirtyAt;
     }
     if (hedefDirty && millis() - dirtyAt > 1500UL) publishHedef();
-    if (millis() - lastDraw >= 250UL) { lastDraw = millis(); drawScreen(); }
+    if (millis() - lastDraw >= ekran.aralik()) { lastDraw = millis(); drawScreen(); }
     delay(5);
   }
   if (hedefDirty) publishHedef();
-  u8g2.setPowerSave(1);   // OLED'i kapat (uykuda ~10 uA)
+  ekran.kapat();   // ekrani kapat (uykuda ~10 uA)
 }
 
 // ---------------------------------------------------------------- uyku
@@ -662,16 +643,13 @@ static void pilPortal() {
   WiFi.forceSleepWake(); delay(1);
   aoPortalStart(true);
   if (oledVar) {
-    Wire.begin(PIN_SDA, PIN_SCL); u8g2.begin(); Wire.begin(PIN_SDA, PIN_SCL);
-    u8g2.clearBuffer(); u8g2.setFont(u8g2_font_6x10_tf);
-    u8g2.drawStr(0, 10, "KURULUM MODU"); u8g2.drawStr(0, 24, "Telefon Wi-Fi:"); u8g2.drawStr(0, 36, aoApNameStr());
-    u8g2.drawStr(0, 48, "sifre: " AO_AP_PASS); u8g2.drawStr(0, 60, "tarayici: 192.168.4.1");
-    u8g2.sendBuffer();
+    Wire.begin(PIN_SDA, PIN_SCL); ekran.basla(); Wire.begin(PIN_SDA, PIN_SCL);
+    ekran.kurulum(false, aoApNameStr(), AO_AP_PASS);
   }
   unsigned long t0 = millis();
   while (aoPortalOn() && millis() - t0 < AO_PORTAL_MAX_S * 1000UL + 2000UL) { aoLoop(false); delay(2); }
   aoPortalStop();
-  if (oledVar) u8g2.setPowerSave(1);
+  if (oledVar) ekran.kapat();
 }
 
 // Sunucudan gelen yazilim komutu (retained): uyaniklik sirasinda bir kez dener, basarisiz surumu tekrar denemez
@@ -735,21 +713,16 @@ void setup() {
 
   // 3) dugme modunda hemen bir ekran goster
   if (interactive) {
-    u8g2.begin();
+    ekran.basla();
     Wire.begin(PIN_SDA, PIN_SCL);
-    u8g2.clearBuffer();
-    u8g2.setFont(u8g2_font_helvB12_tr);
-    u8g2.drawStr(10, 28, "AKILLI EV");
-    u8g2.setFont(u8g2_font_6x10_tf);
-    u8g2.drawStr(10, 48, "baglaniyor...");
-    u8g2.sendBuffer();
+    ekran.acilis();
   }
 
   // 4) Wi-Fi ve MQTT
   if (!wifiConnect() || !mqttConnect()) {
     rtc.failCount++;
     DBG("baglanti basarisiz (%u)\n", (unsigned)rtc.failCount);
-    if (interactive) u8g2.setPowerSave(1);
+    if (interactive) ekran.kapat();
     goSleep();
   }
   rtc.failCount = 0;

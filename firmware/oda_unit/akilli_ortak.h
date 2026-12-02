@@ -197,17 +197,32 @@ static void aoTopic(char* out, size_t n, const char* tail) { snprintf(out, n, "%
 
 // Oda unitesi (prizli ve pilli) icin ortak donanim satirlari: static const AoOpt OPTS[] = { AO_ODA_OPT_ROWS, ... };
 #define AO_ODA_OPT_ROWS \
-  {"ekran",   "OLED ekran (I2C)", "sh1106", "yok|ssd1306|sh1106"}, \
+  {"ekran",   "Ekran tipi", "sh1106", AO_EKRAN_SECENEKLERI}, \
+  {"gorunum", "Ekran gorunumu (klasik: sicaklik+durum, buyuk: sadece sicaklik, detay, grafik, donen: sirayla, kayan: kayan yazi)", "klasik", AO_GORUNUM_SECENEKLERI}, \
+  {"ekran_donus", "Ekrani 180 derece cevir", "0", "0|180"}, \
   {"sda",     "I2C SDA pini (OLED + AHT10)", "4", nullptr}, \
   {"scl",     "I2C SCL pini", "5", nullptr}, \
   {"ds_pin",  "DS18B20 veri pini", "14", nullptr}, \
   {"dht_pin", "DHT11 veri pini", "2", nullptr}, \
   {"btn_ust", "Buton + pini (diger ucu GND)", "12", nullptr}, \
-  {"btn_alt", "Buton - pini (diger ucu GND)", "13", nullptr}
+  {"btn_alt", "Buton - pini (diger ucu GND)", "13", nullptr}, \
+  {"ekran_clk", "SPI ekran (Nokia / MAX7219): CLK pini", "5", nullptr}, \
+  {"ekran_din", "SPI ekran: DIN (MOSI) pini", "4", nullptr}, \
+  {"ekran_cs",  "SPI ekran: CS (CE/LOAD) pini", "15", nullptr}, \
+  {"ekran_dc",  "Nokia: DC pini", "16", nullptr}, \
+  {"ekran_rst", "Nokia: RST pini", "2", nullptr}, \
+  {"ekran_bl",  "Nokia: arka isik pini (-1: yok)", "-1", nullptr}
 #define AO_ODA_PRESET_ROWS \
-  {"ESP-12, OLED 1.3 inc (SH1106) - varsayilan", "ekran=sh1106;sda=4;scl=5;ds_pin=14;dht_pin=2;btn_ust=12;btn_alt=13"}, \
-  {"ESP-12, OLED 0.96 inc (SSD1306)",            "ekran=ssd1306;sda=4;scl=5;ds_pin=14;dht_pin=2;btn_ust=12;btn_alt=13"}, \
-  {"ESP-12, ekransiz",                            "ekran=yok;sda=4;scl=5;ds_pin=14;dht_pin=2;btn_ust=12;btn_alt=13"}
+  {"ESP-12, OLED 1.3 inc 128x64 (SH1106) - varsayilan", "ekran=sh1106;gorunum=klasik;sda=4;scl=5;ds_pin=14;dht_pin=2;btn_ust=12;btn_alt=13"}, \
+  {"ESP-12, OLED 0.96 inc 128x64 (SSD1306)",            "ekran=ssd1306;gorunum=klasik;sda=4;scl=5;ds_pin=14;dht_pin=2;btn_ust=12;btn_alt=13"}, \
+  {"ESP-12, OLED 0.91 inc 128x32 (SSD1306)",            "ekran=ssd1306_128x32;gorunum=klasik;sda=4;scl=5;ds_pin=14;dht_pin=2;btn_ust=12;btn_alt=13"}, \
+  {"ESP-12, OLED 0.66 inc 64x48 (SSD1306)",             "ekran=ssd1306_64x48;gorunum=klasik;sda=4;scl=5;ds_pin=14;dht_pin=2;btn_ust=12;btn_alt=13"}, \
+  {"ESP-12, OLED 0.42 inc 72x40 (SSD1306)",             "ekran=ssd1306_72x40;gorunum=klasik;sda=4;scl=5;ds_pin=14;dht_pin=2;btn_ust=12;btn_alt=13"}, \
+  {"ESP-12, OLED 0.69 inc 96x16 (SSD1306)",             "ekran=ssd1306_96x16;gorunum=klasik;sda=4;scl=5;ds_pin=14;dht_pin=2;btn_ust=12;btn_alt=13"}, \
+  {"ESP-12, Nokia 3310/5110 84x48 (PCD8544)",           "ekran=pcd8544;gorunum=klasik;ekran_clk=5;ekran_din=4;ekran_cs=15;ekran_dc=16;ekran_rst=2;ekran_bl=-1;ds_pin=14;btn_ust=12;btn_alt=13"}, \
+  {"ESP-12, nokta matris 32x8 (4 x MAX7219)",           "ekran=max7219_32x8;gorunum=klasik;ekran_clk=5;ekran_din=4;ekran_cs=15;ds_pin=14;btn_ust=12;btn_alt=13"}, \
+  {"ESP-12, nokta matris 8x8 (1 x MAX7219)",            "ekran=max7219_8x8;gorunum=kayan;ekran_clk=5;ekran_din=4;ekran_cs=15;ds_pin=14;btn_ust=12;btn_alt=13"}, \
+  {"ESP-12, ekransiz",                                  "ekran=yok;sda=4;scl=5;ds_pin=14;dht_pin=2;btn_ust=12;btn_alt=13"}
 static bool aoGoodPin(int p) { return p >= 0 && p <= 16 && !(p >= 6 && p <= 11); }
 
 // ------------------------------------------------------------ kurulum sayfasi

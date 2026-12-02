@@ -1,6 +1,6 @@
 {
   "oda": {
-    "version": "2.1.0",
+    "version": "2.2.0",
     "file": "oda_unit.bin",
     "label": "Oda ünitesi",
     "notes": "İlk sürüm: kurulum sayfası ve panelden güncelleme"
@@ -18,13 +18,13 @@
     "notes": "İlk sürüm: kurulum sayfası ve panelden güncelleme"
   },
   "oda_pil": {
-    "version": "2.1.0",
+    "version": "2.2.0",
     "file": "oda_pil.bin",
     "label": "Pilli oda ünitesi (2×AA)",
     "notes": "İlk sürüm: kurulum sayfası ve panelden güncelleme"
   },
   "oda_pil_li": {
-    "version": "2.1.0",
+    "version": "2.2.0",
     "file": "oda_pil_li.bin",
     "label": "Pilli oda ünitesi (18650 + bölücü)",
     "notes": "İlk sürüm: kurulum sayfası ve panelden güncelleme"

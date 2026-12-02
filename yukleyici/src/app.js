@@ -8,7 +8,7 @@ const DEVS = {
   oda: {
     title: 'Oda ünitesi', desc: 'ESP-12 + OLED + sıcaklık sensörü, prizden beslenir', minFlashKB: 4096,
     ap: 'AkilliEv-ODA-xxxx', user: 'oda', id: 'oda1',
-    hw: 'Ekran türü ve pinler: "Hazır profil" seç (varsayılan 1.3 inç SH1106). Sensör türünü panelden seçersin.',
+    hw: 'Ekran ve görünüm: "Hazır profil" seç (OLED 0.42–1.3 inç, Nokia 3310, nokta matris). Varsayılan 1.3 inç SH1106. Sensör türünü panelden seçersin.',
   },
   kombi: {
     title: 'Kombi ünitesi', desc: 'ESP-01 + röle (balkon)', minFlashKB: 1024,

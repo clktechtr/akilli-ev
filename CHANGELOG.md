@@ -2,6 +2,11 @@
 
 Her sürüm "## sürüm - tarih" başlığıyla başlar. Panelde "Güncelle" ekranında, kurulu sürümden yeni olan bölümler gösterilir.
 
+## 1.6.0 - 2026-12-02
+- **Oda ünitesi (prizli ve pilli, yazılım 2.2.0): ekran ve görünüm seçilebilir.** OLED 0.42 / 0.66 / 0.69 / 0.91 / 0.96 / 1.3 inç, Nokia 3310/5110 (84×48), nokta matris 32×8 ve 8×8 (MAX7219). Görünümler: klasik, büyük, detay, grafik (son 8 saat), dönen ve kayan yazı. Kurulum sayfasındaki Donanım bölümünden seçilir, yazılım değiştirmek gerekmez. Ayrıntı: EKRANLAR.md.
+- Ekran ters duruyorsa 180 derece çevirme seçeneği, Nokia için arka ışık pini.
+- Kurulum modunda her ekran bağlanılacak Wi‑Fi bilgisini gösterir.
+
 ## 1.5.2 - 2026-12-01
 - Haven UI kit'inden esinlenen rötuş: rakamlar ve başlıklar için Space Grotesk (uygulamayla birlikte gelir, SIL OFL), hap biçimli düğmeler ve kaydırıcılar.
 

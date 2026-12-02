@@ -147,7 +147,7 @@ Güç notu: ESP-01 Wi-Fi sırasında 200–300 mA'lik darbeler çeker. Zayıf be
 - DS18B20 kablo renkleri üreticiye göre değişir (genelde kırmızı VCC, siyah GND, sarı/beyaz DATA). Metal gövdeli su geçirmez tip ve TO-92 (transistör gibi) tip vardır, TO-92'de düz yüze bakınca soldan sağa GND, DATA, VCC olur.
 - OLED ve AHT10 aynı iki kablo hattını paylaşır, çünkü I2C'de her cihazın ayrı adresi var (OLED 0x3C, AHT10 0x38).
 - Sensörü ESP'den ve regülatörden uzak tut (kablo ile 10-20 cm uzağa koy). ESP modülü ısınır ve sensörü yanıltır.
-- 1,3" ekran SH1106'dır (`USE_SH1106 true`). 0,96" SSD1306 ekran için `false`.
+- 1,3" ekran SH1106, 0,96" ekran SSD1306'dır. Ekranı ve görünümü kurulum sayfasındaki **Donanım** bölümünden seçersin (yazılım değiştirmeden). Nokia 3310, nokta matris ve diğer boyutlar için bkz. [EKRANLAR.md](EKRANLAR.md).
 - 5 V adaptörle beslemek için adaptör kartının USB girişini veya VIN pinini kullan. Çıplak ESP-12'de 3,3 V regülatör gerekir.
 
 **Hangi sensör?** DS18B20 (0,1 °C çözünürlük, önerilen), AHT10 (sıcaklık ve nem), DHT11 (çözünürlük 1 °C, kaba, önerilmez). Hangisini kullanacağını panelde Ayarlar → Sıcaklık sensörü'nden seçersin. Hepsi bağlı olabilir.

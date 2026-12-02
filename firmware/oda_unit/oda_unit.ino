@@ -46,7 +46,7 @@
 //   Panelden yazilim guncelleme: Ayarlar > Cihaz yazilimi.
 // (Kodla sabitlemek istersen DEFAULT_WIFI_SSID, DEFAULT_WIFI_PASS, DEFAULT_MQTT_HOST, DEFAULT_MQTT_PASS, DEFAULT_OTA_PASS tanimla;
 //  ilk acilista hafizaya yazilir. Paylasilan .bin'de BOS birak.)
-#define AO_FW_VERSION    "2.1.0"
+#define AO_FW_VERSION    "2.2.0"
 #define AO_TYPE          "oda"
 #define AO_DEFAULT_ID    "oda1"
 #define AO_DEFAULT_USER  "oda"
@@ -88,6 +88,7 @@ struct Btn {
 };
 
 #include "akilli_ortak.h"
+#include "ao_ekran.h"
 
 #if OTA_ENABLED
   #include <ArduinoOTA.h>
@@ -144,9 +145,7 @@ static bool fwPendingSet = false;
 #endif
 PubSubClient mqtt(net);
 
-static U8G2* gOled = nullptr;
-#define u8g2 (*gOled)
-static bool oledVar = true;
+static AoEkran ekran;   // ekran tipi ve gorunum kurulum sayfasindan secilir (ao_ekran.h)
 
 OneWire oneWire;
 DallasTemperature ds(&oneWire);
@@ -180,9 +179,6 @@ static void applyHardware() {
   if (aoGoodPin(v = aoOptInt("dht_pin", 2))) PIN_DHT = v;
   if (aoGoodPin(v = aoOptInt("btn_ust", 12)) && v != 16) PIN_BTN_UP = v;
   if (aoGoodPin(v = aoOptInt("btn_alt", 13)) && v != 16) PIN_BTN_DOWN = v;
-  oledVar = !aoOptIs("ekran", "yok");
-  gOled = aoOptIs("ekran", "ssd1306") ? (U8G2*)new U8G2_SSD1306_128X64_NONAME_F_HW_I2C(U8G2_R0, U8X8_PIN_NONE)
-                                      : (U8G2*)new U8G2_SH1106_128X64_NONAME_F_HW_I2C(U8G2_R0, U8X8_PIN_NONE);
   oneWire.begin(PIN_DS18B20);
   gDht = new DHT(PIN_DHT, DHT11);
   btnUp.pin = PIN_BTN_UP;
@@ -473,56 +469,22 @@ void publishLoop() {
 
 // ---------------------------------------------------------------- ekran
 void drawDisplay() {
-  char line[28];
-  u8g2.clearBuffer();
-
   if (aoPortalOn()) {                    // kurulum agi acik: ekranda talimat goster
-    u8g2.setFont(u8g2_font_6x10_tf);
-    u8g2.drawStr(0, 10, aoConfigured() ? "WIFI SORUNU - KURULUM" : "KURULUM MODU");
-    u8g2.drawStr(0, 24, "Telefonda Wi-Fi'a baglan:");
-    u8g2.drawStr(0, 36, aoApNameStr());
-    u8g2.drawStr(0, 48, "Sifre: " AO_AP_PASS);
-    u8g2.drawStr(0, 60, "Sonra 192.168.4.1");
-    u8g2.sendBuffer();
+    ekran.kurulum(aoConfigured(), aoApNameStr(), AO_AP_PASS);
     return;
   }
-
-  // ust satir: nem (veya sensor adi) ve baglanti
-  u8g2.setFont(u8g2_font_6x10_tf);
-  if (!isnan(humidity)) snprintf(line, sizeof(line), "NEM %%%d", (int)(humidity + 0.5f));
-  else snprintf(line, sizeof(line), "%s", ayar.sensor.c_str());
-  u8g2.drawStr(0, 9, line);
-  const char* netTxt = (WiFi.status() != WL_CONNECTED) ? "WIFI YOK" : (!mqtt.connected() ? "SUNUCU YOK" : "ONLINE");
-  u8g2.drawStr(128 - u8g2.getStrWidth(netTxt), 9, netTxt);
-
-  // buyuk sicaklik
-  if (tempFresh()) {
-    char tb[12];
-    snprintf(tb, sizeof(tb), "%.1f", calT);
-    u8g2.setFont(u8g2_font_logisoso28_tn);
-    u8g2.drawStr(4, 46, tb);
-    int w = u8g2.getStrWidth(tb);
-    u8g2.setFont(u8g2_font_6x10_tf);
-    u8g2.drawGlyph(4 + w + 4, 22, 0xb0);
-    u8g2.drawStr(4 + w + 11, 22, "C");
-  } else {
-    u8g2.setFont(u8g2_font_helvB12_tr);
-    u8g2.drawStr(4, 38, "SENSOR YOK");
-  }
-
-  u8g2.drawHLine(0, 51, 128);
-
-  // alt satir: hedef ve kombi durumu
-  u8g2.setFont(u8g2_font_6x10_tf);
-  snprintf(line, sizeof(line), "H:%.1f", ayar.hedef);
-  u8g2.drawStr(0, 63, line);
-  const char* k;
-  if (ayar.mode == "off") k = "MOD:KAPALI";
-  else if (!kombiOnline) k = "KOMBI:YOK";
-  else k = (kombiDurum == "ON") ? "KOMBI:ACIK" : "KOMBI:KAPALI";
-  u8g2.drawStr(128 - u8g2.getStrWidth(k), 63, k);
-
-  u8g2.sendBuffer();
+  AoEkranVeri v;
+  v.taze = tempFresh();
+  v.t = calT;
+  v.nem = humidity;
+  v.hedef = ayar.hedef;
+  v.modKapali = (ayar.mode == "off");
+  v.kombiBilinmez = !kombiOnline;
+  v.kombiAcik = (kombiDurum == "ON");
+  v.wifi = (WiFi.status() == WL_CONNECTED);
+  v.sunucu = mqtt.connected();
+  v.sensor = ayar.sensor.c_str();
+  ekran.ciz(v);
 }
 
 void displayLoop() {
@@ -530,9 +492,10 @@ void displayLoop() {
   bool shouldDim = (now - lastWake > DISPLAY_DIM_MS);
   if (shouldDim != dimmed) {
     dimmed = shouldDim;
-    u8g2.setContrast(dimmed ? 20 : 255);
+    ekran.dim(dimmed);
   }
-  if (now - lastDraw >= 300) {
+  ekran.ornekle(tempFresh(), calT);
+  if (now - lastDraw >= ekran.aralik()) {
     lastDraw = now;
     drawDisplay();
   }
@@ -552,12 +515,9 @@ void setup() {
   pinMode(PIN_BTN_DOWN, INPUT_PULLUP);
 
   Wire.begin(PIN_SDA, PIN_SCL);
-  u8g2.begin();
+  ekran.basla();
   Wire.begin(PIN_SDA, PIN_SCL);   // u8g2 varsayilan pinleri ayarlamis olabilir, tekrar zorla
-  u8g2.clearBuffer();
-  u8g2.setFont(u8g2_font_helvB12_tr);
-  u8g2.drawStr(10, 36, "AKILLI EV");
-  u8g2.sendBuffer();
+  ekran.acilis();
 
   loadAyar();
   initSensor();
