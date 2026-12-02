@@ -2,6 +2,11 @@
 
 Her sürüm "## sürüm - tarih" başlığıyla başlar. Panelde "Güncelle" ekranında, kurulu sürümden yeni olan bölümler gösterilir.
 
+## 1.7.0 - 2026-12-02
+- **Cihaz eşleştirme: MQTT parolası artık elle yazılmaz.** Panelde Ayarlar > Cihaz eşleştirme > "Eşleştirmeyi aç (10 dk)" düğmesine bas, sonra yeni cihazı aç ve kurulum sayfasına yalnızca Wi‑Fi adı ve şifresini yaz. Cihaz TX6'yı ağda kendisi bulur, kendi MQTT bilgisini alır ve kaydeder. Eşleştirme penceresi kısa sürelidir, yalnızca ev ağından ve yalnızca oda, kombi ve genel cihaz rolleri için çalışır.
+- Cihaz yazılımları: oda ve pilli oda 2.3.0, kombi ve genel cihaz 2.2.0. Kurulum sayfasında sunucu bilgileri "Gelişmiş" bölümüne taşındı. Oda ünitesi ekranı eşleşme beklerken bunu gösterir.
+- Güncelleme için: panelden Sistem güncelleme, sonra Cihaz yazılımı bölümünden cihazları güncelle. Zaten çalışan cihazların ayarları korunur, yeniden eşleştirmeye gerek yoktur.
+
 ## 1.6.0 - 2026-12-02
 - **Oda ünitesi (prizli ve pilli, yazılım 2.2.0): ekran ve görünüm seçilebilir.** OLED 0.42 / 0.66 / 0.69 / 0.91 / 0.96 / 1.3 inç, Nokia 3310/5110 (84×48), nokta matris 32×8 ve 8×8 (MAX7219). Görünümler: klasik, büyük, detay, grafik (son 8 saat), dönen ve kayan yazı. Kurulum sayfasındaki Donanım bölümünden seçilir, yazılım değiştirmek gerekmez. Ayrıntı: EKRANLAR.md.
 - Ekran ters duruyorsa 180 derece çevirme seçeneği, Nokia için arka ışık pini.

@@ -36,6 +36,7 @@ const jwt = require('jsonwebtoken');
 const webpush = require('web-push');
 const updater = require('./updater');
 const firmware = require('./firmware');
+const eslestir = require('./eslestir');
 
 // ---------------------------------------------------------------- ayarlar
 const PORT = parseInt(process.env.PORT || '3000', 10);
@@ -1323,6 +1324,7 @@ updater.register(app, { auth, adminOnly, wrap });
 const nativeDevList = (home) => q.devList.all(home.id).map((r) => devices.get(r.id)).filter((d) => d && d.driver === 'native')
   .map((d) => { const l = devLive.get(d.id) || {}; return { slug: d.slug, name: d.name, online: !!l.online, info: l.info || null }; });
 firmware.register(app, { auth, adminOnly, wrap, httpErr, st, homeOf, pub, nativeDevList });
+eslestir.register(app, { auth, adminOnly, wrap, httpErr, root: process.env.APP_ROOT ? require('path').resolve(process.env.APP_ROOT) : require('path').resolve(__dirname, '..', '..'), port: PORT, mqttPort: parseInt(process.env.MQTT_DEVICE_PORT || '1883', 10) });
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'Bulunamadı' }));
 

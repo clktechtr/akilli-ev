@@ -135,6 +135,7 @@ async function startApp() {
   $('#users-card').hidden = !isAdmin();
   $('#sys-card').hidden = !isAdmin();
   $('#fw-card').hidden = !isAdmin();
+  if (!isAdmin()) $('#pair-card').hidden = true;
   $('#dev-add-btn').hidden = !isAdmin();
   if (r.homes[0]) $('#home-name').textContent = r.homes[0].name;
   showView('home');
@@ -156,7 +157,7 @@ function showView(name) {
   if (name === 'home') { loadHistory(); loadStats(); }
   if (name === 'dev') loadDevices();
   if (name === 'prog') loadSchedules();
-  if (name === 'set') { fillSettings(true); if (isAdmin()) { loadUsers(); sysCheck(false, false); fwLoad(); } }
+  if (name === 'set') { fillSettings(true); if (isAdmin()) { loadUsers(); sysCheck(false, false); fwLoad(); pairLoad(); } }
   window.scrollTo(0, 0);
 }
 
@@ -1101,11 +1102,51 @@ async function sysApply() {
   setTimeout(tick, 4000);
 }
 
+// ------------------------------------------------------------ cihaz eslestirme (yonetici)
+let pairTimer = null;
+async function pairLoad() {
+  if (!isAdmin()) return;
+  const card = $('#pair-card');
+  try {
+    const r = await api('/api/eslestir/durum');
+    card.hidden = !r.destek;
+    if (!r.destek) return;
+    const msg = $('#pair-msg');
+    if (r.acik) {
+      const m = Math.floor(r.kalanSn / 60), s = String(r.kalanSn % 60).padStart(2, '0');
+      msg.textContent = 'Eşleştirme açık, kalan ' + m + ':' + s + '. Şimdi cihazı aç.';
+    } else {
+      msg.textContent = 'Eşleştirme kapalı.';
+    }
+    $('#pair-open').hidden = r.acik;
+    $('#pair-close').hidden = !r.acik;
+    const ul = $('#pair-list');
+    ul.textContent = '';
+    for (const d of r.son) {
+      const li = document.createElement('li');
+      const t = new Date(d.t).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+      li.textContent = d.id + ' (' + d.rol + ') eşleşti, ' + t;
+      ul.appendChild(li);
+    }
+    clearTimeout(pairTimer);
+    if (r.acik) pairTimer = setTimeout(pairLoad, 3000);
+  } catch { /* sessiz */ }
+}
+async function pairSet(open) {
+  try {
+    await api(open ? '/api/eslestir/ac' : '/api/eslestir/kapat', 'POST', open ? { dakika: 10 } : {});
+    toast(open ? 'Eşleştirme açıldı' : 'Eşleştirme kapatıldı');
+  } catch (e) { toast(e.message, true); }
+  pairLoad();
+}
+
 // ------------------------------------------------------------ baslangic
 function bind() {
   $('#login-form').addEventListener('submit', onLogin);
   $('#sys-check').addEventListener('click', () => sysCheck(true, false));
   $('#fw-refresh').addEventListener('click', fwLoad);
+  $('#pair-open').addEventListener('click', () => pairSet(true));
+  $('#pair-close').addEventListener('click', () => pairSet(false));
   $('#sys-apply').addEventListener('click', sysApply);
   $$('#tabs button').forEach((b) => b.addEventListener('click', () => showView(b.dataset.view)));
   initDial();

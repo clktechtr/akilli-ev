@@ -288,6 +288,17 @@
         </form>
       </div>
 
+      <div class="card" id="pair-card" hidden>
+        <div class="label">Cihaz eşleştirme</div>
+        <p class="muted small">Yeni cihaz Wi-Fi'a bağlanınca sunucuyu ve MQTT parolasını kendisi alır, hiçbir şey yazmazsın. Cihazı açmadan önce eşleştirmeyi aç.</p>
+        <p id="pair-msg" class="small"></p>
+        <ul id="pair-list" class="list"></ul>
+        <div class="row">
+          <button class="btn primary" id="pair-open" type="button">Eşleştirmeyi aç (10 dk)</button>
+          <button class="btn" id="pair-close" type="button" hidden>Kapat</button>
+        </div>
+      </div>
+
       <div class="card" id="fw-card" hidden>
         <div class="label">Cihaz yazılımı (oda, kombi, pilli oda, genel cihazlar)</div>
         <ul id="fw-list" class="list"></ul>

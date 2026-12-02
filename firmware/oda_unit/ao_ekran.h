@@ -135,6 +135,23 @@ class AoEkran {
     d->sendBuffer();
   }
 
+  // sunucuyla eslesme bekleniyor (Wi-Fi tamam, panelde "Eslestirmeyi ac" bekleniyor)
+  void eslesme() {
+    if (!var) return;
+    d->clearBuffer();
+    if (h >= 48) {
+      const AoFontSatiri& f = (w >= 100) ? AO_YAZI[2] : AO_YAZI[3];
+      d->setFont(f.f);
+      int pitch = f.h + (w >= 100 ? 2 : 1), y = f.h;
+      const char* sat[5] = {"ESLESME", "Panelde: Ayarlar >", "Cihaz eslestirme >", "Eslestirmeyi ac", ""};
+      if (w < 100) { sat[1] = "Panelde"; sat[2] = "Eslestirmeyi"; sat[3] = "ac"; }
+      for (int i = 0; i < 5 && sat[i][0] && y <= h; i++, y += pitch) d->drawStr(0, y, sat[i]);
+    } else {
+      yaziKayan("ESLESME BEKLIYOR  Panelde Ayarlar > Cihaz eslestirme > Eslestirmeyi ac", false);
+    }
+    d->sendBuffer();
+  }
+
   // ana ekran
   void ciz(const AoEkranVeri& v) {
     if (!var) return;

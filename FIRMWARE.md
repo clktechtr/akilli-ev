@@ -25,15 +25,15 @@ v2.0 ile iki şey değişti:
 |---|---|
 | Wi-Fi adı | Evin 2.4 GHz Wi-Fi adı. Gizliyse elle yaz. ("Wi-Fi aglarini tara" bağlantısı listeyi getirir.) |
 | Wi-Fi şifresi | Şifre |
-| Sunucu adresi | TX6'nın IP'si, örn. `192.168.9.230` |
-| Sunucu portu | `1883` |
-| MQTT kullanıcı | oda ünitesi için `oda`, kombi için `kombi` |
-| MQTT parola | TX6'da `cat backend/device-credentials.txt` içindeki, **o cihazın** parolası |
+| Sunucu adresi, port, MQTT kullanıcı ve parola | **Yazma.** Cihaz kendisi bulur ve alır (aşağıdaki "Otomatik eşleştirme"). Elle yazmak istersen "Gelişmiş" bölümü var. |
 | Cihaz kodu | `oda1` / `kombi1` (değiştirme) |
 | Ev kodu | `ev1` (değiştirme) |
 | Kablosuz güncelleme parolası | İstersen bir parola yaz (Arduino IDE ile kablosuz yükleme için). Boş bırakırsan o yol kapalı, **panelden güncelleme yine çalışır.** |
 
-5. **Kaydet ve yeniden başlat** de. Cihaz yeniden başlar, ev ağına bağlanır, panelde çevrimiçi görünür.
+5. **Kaydet ve yeniden başlat** de.
+
+**Otomatik eşleştirme (v2.3 ve sonrası):** Cihaz Wi-Fi'a bağlanınca TX6'yı ağda kendisi bulur. Panelde **Ayarlar > Cihaz eşleştirme > Eşleştirmeyi aç (10 dk)** düğmesine basılıysa MQTT parolasını sunucudan alır ve kaydeder, sonra yeniden başlar. Parola hiçbir yere yazılmaz. Pencere kapalıysa cihaz her 15 saniyede bir tekrar dener (oda ünitesi ekranında "ESLESME" yazar). Eşleştirme penceresi 10 dakika sonra kendiliğinden kapanır. Pilli cihaz uyandığında dener.
+ Cihaz yeniden başlar, ev ağına bağlanır, panelde çevrimiçi görünür.
 
 ## 3. Yazılımı cihaza ilk kez yükleme (USB)
 **Yol 0 (en kolayı): Yükleyici uygulaması, Arduino IDE gerekmez.** Bkz. YUKLEYICI.md. Panelde Ayarlar → Cihaz yazılımı → "Cihaz yükleyici uygulamasını indir".

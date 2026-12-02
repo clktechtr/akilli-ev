@@ -46,7 +46,7 @@
 //   Panelden yazilim guncelleme: Ayarlar > Cihaz yazilimi.
 // (Kodla sabitlemek istersen DEFAULT_WIFI_SSID, DEFAULT_WIFI_PASS, DEFAULT_MQTT_HOST, DEFAULT_MQTT_PASS, DEFAULT_OTA_PASS tanimla;
 //  ilk acilista hafizaya yazilir. Paylasilan .bin'de BOS birak.)
-#define AO_FW_VERSION    "2.2.0"
+#define AO_FW_VERSION    "2.3.0"
 #define AO_TYPE          "oda"
 #define AO_DEFAULT_ID    "oda1"
 #define AO_DEFAULT_USER  "oda"
@@ -419,7 +419,7 @@ void connectWifi() {
 }
 
 void connectMqtt() {
-  if (WiFi.status() != WL_CONNECTED || mqtt.connected() || !aoConfigured()) return;
+  if (WiFi.status() != WL_CONNECTED || mqtt.connected() || !aoReady()) return;
   unsigned long now = millis();
   if (lastMqttTry != 0 && now - lastMqttTry < 5000UL) return;
   lastMqttTry = now;
@@ -473,6 +473,7 @@ void drawDisplay() {
     ekran.kurulum(aoConfigured(), aoApNameStr(), AO_AP_PASS);
     return;
   }
+  if (aoConfigured() && !aoReady() && WiFi.status() == WL_CONNECTED) { ekran.eslesme(); return; }   // panelde eslestirme bekleniyor
   AoEkranVeri v;
   v.taze = tempFresh();
   v.t = calT;

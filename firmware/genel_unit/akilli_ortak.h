@@ -23,6 +23,8 @@
 #include <DNSServer.h>
 #include <LittleFS.h>
 #include <PubSubClient.h>
+#include <ESP8266HTTPClient.h>
+#include <WiFiUdp.h>
 
 #ifndef AO_FW_VERSION
 #error "AO_FW_VERSION tanimla"
@@ -137,7 +139,9 @@ static bool aoOptsSave() {
   return true;
 }
 
-static bool aoConfigured() { return cfg.ssid[0] && cfg.host[0]; }
+static bool aoConfigured() { return cfg.ssid[0]; }                    // Wi-Fi bilgisi var
+static bool aoReady() { return cfg.ssid[0] && cfg.host[0] && cfg.mpass[0]; }   // sunucu bilgisi de var (eslesti)
+static bool aoPairWait = false;                                         // Wi-Fi tamam, sunucuyla eslesme bekleniyor
 static bool aoPortalOn() { return aoPortal; }
 static const char* aoApNameStr() { return aoApName; }
 
@@ -268,10 +272,14 @@ static void aoHandleRoot() {
   if (ssids.length()) f.replace("<input name='ssid'", "<input list='ag' name='ssid'");
   b += f + ssids;
   b += aoField("Wi-Fi sifresi", "pass", "", "password", cfg.ssid[0] ? "Bos birakirsan eskisi korunur (ag adini degistirdiysen bos = sifresiz ag)" : "");
-  b += aoField("Sunucu adresi (TX6 / MQTT)", "host", cfg.host, "text", "ornek 192.168.9.230");
+  b += "<div class='b'>Sunucu adresi ve MQTT parolasi <b>yazilmaz</b>: cihaz Wi-Fi'a baglaninca sunucuyu kendisi bulur. Panelde <b>Ayarlar &gt; Cihaz eslestirme</b> bolumunden <b>Eslestirmeyi ac</b> dugmesine basman yeterli.</div>";
+  b += "<details style='margin-top:14px'><summary>Gelismis (elle sunucu bilgisi)</summary>";
+  b += aoField("Sunucu adresi (TX6 / MQTT)", "host", cfg.host, "text", "Bos birakirsan cihaz kendisi bulur. ornek 192.168.9.230");
   b += aoField("Sunucu portu", "port", String(cfg.port).c_str(), "number");
   b += aoField("MQTT kullanici", "user", cfg.user);
-  b += aoField("MQTT parola", "mpass", "", "password", cfg.host[0] ? "Bos birakirsan eskisi korunur" : "device-credentials.txt dosyasindaki parola");
+  b += aoField("MQTT parola", "mpass", "", "password", cfg.mpass[0] ? "Bos birakirsan eskisi korunur" : "Bos birakirsan cihaz kendisi alir");
+  b += "<label><input type='checkbox' name='yeniden' value='1' style='width:auto'> Sunucu bilgisini sil, yeniden eslestir</label>";
+  b += "</details>";
   b += aoField("Cihaz kodu", "id", cfg.devId);
   b += aoField("Ev kodu", "ev", cfg.ev);
 #ifndef AO_NO_ARDUINO_OTA
@@ -308,15 +316,16 @@ static void aoHandleRoot() {
 static void aoHandleSave() {
   String ssid = aoWeb->arg("ssid"), host = aoWeb->arg("host");
   ssid.trim(); host.trim();
-  if (!ssid.length() || ssid.length() > 32 || !host.length() || host.length() > 63) {
-    aoSendPage("<h1>Eksik bilgi</h1><p>Wi-Fi adi ve sunucu adresi gerekli.</p><p><a href='/'>Geri</a></p>");
+  if (!ssid.length() || ssid.length() > 32 || host.length() > 63) {
+    aoSendPage("<h1>Eksik bilgi</h1><p>Wi-Fi adi gerekli (en fazla 32 karakter).</p><p><a href='/'>Geri</a></p>");
     return;
   }
   bool ssidChanged = strcmp(cfg.ssid, ssid.c_str()) != 0;
   String pass = aoWeb->arg("pass"), mpass = aoWeb->arg("mpass");
   aoCopy(cfg.ssid, sizeof(cfg.ssid), ssid.c_str());
   if (pass.length()) aoCopy(cfg.pass, sizeof(cfg.pass), pass.c_str()); else if (ssidChanged) cfg.pass[0] = 0;
-  aoCopy(cfg.host, sizeof(cfg.host), host.c_str());
+  if (aoWeb->hasArg("yeniden")) { cfg.host[0] = 0; cfg.mpass[0] = 0; }
+  if (host.length()) aoCopy(cfg.host, sizeof(cfg.host), host.c_str());
   long p = aoWeb->arg("port").toInt(); if (p > 0 && p < 65536) cfg.port = (uint16_t)p;
   String u = aoWeb->arg("user"); u.trim(); if (u.length()) aoCopy(cfg.user, sizeof(cfg.user), u.c_str());
   if (mpass.length()) aoCopy(cfg.mpass, sizeof(cfg.mpass), mpass.c_str());
@@ -374,7 +383,7 @@ static void aoBegin() {
   aoDefaults();
   bool fs = LittleFS.begin();
   bool had = fs && aoLoad();
-  if (!had && fs && cfg.ssid[0] && cfg.host[0]) aoSave();   // derleme-ani varsayilanlari (gelistirici) ilk acilista hafizaya yaz
+  if (!had && fs && cfg.ssid[0] && cfg.host[0] && cfg.mpass[0]) aoSave();   // derleme-ani varsayilanlari (gelistirici) ilk acilista hafizaya yaz
   if (fs && aoOptN) aoOptsLoad();
 #ifdef AO_RAPID_BOOT
   // Enerjiyi 3 kez art arda hizli ac-kapa (her biri 8 sn'den kisa) = kurulum sayfasini ac
@@ -386,6 +395,63 @@ static void aoBegin() {
   }
 #endif
   if (!aoConfigured()) aoPortalStart();
+}
+
+static bool aoJsonStr(const char* s, const char* key, char* out, size_t n) {
+  char pat[16]; snprintf(pat, sizeof(pat), "\"%s\":\"", key);
+  const char* p = strstr(s, pat); if (!p) return false;
+  p += strlen(pat);
+  size_t i = 0; while (p[i] && p[i] != '"' && i < n - 1) { out[i] = p[i]; i++; }
+  out[i] = 0; return p[i] == '"';
+}
+
+// ------------------------------------------------------------ otomatik eslesme
+// Sunucuyu UDP yayiniyla bulur (AKILLIEV? -> AKILLIEV <port>), sonra POST /api/eslestir ile MQTT bilgisini alir.
+// Sunucu yalniz panelde "Eslestirmeyi ac" basilmissa cevap verir. Basarida bilgiyi hafizaya yazar. Dondurur: true = eslesti.
+static bool aoEnrollOnce() {
+  if (WiFi.status() != WL_CONNECTED) return false;
+  WiFiUDP u;
+  if (!u.begin(0)) return false;
+  IPAddress ip = WiFi.localIP(), mask = WiFi.subnetMask();
+  IPAddress bc((uint32_t)ip | ~(uint32_t)mask);
+  IPAddress target; uint16_t apiPort = 0;
+  for (int tries = 0; tries < 2 && !apiPort; tries++) {
+    u.beginPacket(tries == 0 ? bc : IPAddress(255, 255, 255, 255), 41234);
+    u.write((const uint8_t*)"AKILLIEV?", 9);
+    u.endPacket();
+    unsigned long t0 = millis();
+    while (millis() - t0 < 1200UL) {
+      int n = u.parsePacket();
+      if (n > 0) {
+        char buf[32]; int l = u.read(buf, sizeof(buf) - 1); if (l < 0) l = 0; buf[l] = 0;
+        if (strncmp(buf, "AKILLIEV ", 9) == 0) { int pp = atoi(buf + 9); if (pp > 0 && pp < 65536) { apiPort = (uint16_t)pp; target = u.remoteIP(); break; } }
+      }
+      delay(20); yield();
+    }
+  }
+  u.stop();
+  if (!apiPort) return false;
+  WiFiClient c;
+  HTTPClient http;
+  String url = "http://" + target.toString() + ":" + String(apiPort) + "/api/eslestir";
+  if (!http.begin(c, url)) return false;
+  http.setTimeout(4000);
+  http.addHeader("Content-Type", "application/json");
+  String body = "{\"rol\":\""; body += cfg.user; body += "\",\"id\":\""; body += cfg.devId; body += "\",\"sw\":\""; body += AO_FW_VERSION; body += "\",\"tur\":\""; body += AO_TYPE; body += "\"}";
+  int code = http.POST(body);
+  String resp = code == 200 ? http.getString() : String();
+  http.end();
+  if (code != 200) return false;                          // 403: eslestirme kapali, bekle
+  char h[64], us[24], pw[48], po[8];
+  if (!aoJsonStr(resp.c_str(), "host", h, sizeof(h)) || !aoJsonStr(resp.c_str(), "user", us, sizeof(us)) || !aoJsonStr(resp.c_str(), "pass", pw, sizeof(pw))) return false;
+  int pi = resp.indexOf("\"port\":"); long port = pi >= 0 ? resp.substring(pi + 7).toInt() : 1883;
+  (void)po;
+  if (!h[0] || !pw[0]) return false;
+  aoCopy(cfg.host, sizeof(cfg.host), h);
+  aoCopy(cfg.user, sizeof(cfg.user), us);
+  aoCopy(cfg.mpass, sizeof(cfg.mpass), pw);
+  if (port > 0 && port < 65536) cfg.port = (uint16_t)port;
+  return aoSave();
 }
 
 // Her dongude cagir. wifiUp = Wi-Fi baglanti durumu.
@@ -403,6 +469,16 @@ static void aoLoop(bool wifiUp) {
     if (now - aoPortalSince > AO_PORTAL_MAX_S * 1000UL) aoPortalStop();
     return;
   }
+#ifndef AO_NO_ENROLL_LOOP
+  if (wifiUp && aoConfigured() && !aoReady()) {         // Wi-Fi tamam ama sunucu bilgisi yok: 15 sn'de bir eslesmeyi dene
+    aoPairWait = true;
+    static unsigned long lastEnroll = 0;
+    if (!lastEnroll || now - lastEnroll > 15000UL) {
+      lastEnroll = now ? now : 1;
+      if (aoEnrollOnce()) { aoPairWait = false; aoRestartAt = millis() + 800UL; }
+    }
+  }
+#endif
   if (wifiUp) {
     aoWifiDownSince = 0;
     if (aoPortal && aoConfigured()) aoPortalStop();     // baglandi: kurtarma agini kapat
@@ -415,13 +491,6 @@ static void aoLoop(bool wifiUp) {
 
 // ------------------------------------------------------------ sunucudan yazilim guncelleme
 // payload: {"url":"http://SUNUCU[:PORT]/fw/ad.bin","ver":"2.1.0"}   (ayni surum ve "force" yoksa atlanir)
-static bool aoJsonStr(const char* s, const char* key, char* out, size_t n) {
-  char pat[16]; snprintf(pat, sizeof(pat), "\"%s\":\"", key);
-  const char* p = strstr(s, pat); if (!p) return false;
-  p += strlen(pat);
-  size_t i = 0; while (p[i] && p[i] != '"' && i < n - 1) { out[i] = p[i]; i++; }
-  out[i] = 0; return p[i] == '"';
-}
 
 // donus: 0 = atlandi/guncel, -1 = hata (cihaz calismaya devam eder), basariliysa yeniden baslar
 static char aoFwVerReq[24] = "";

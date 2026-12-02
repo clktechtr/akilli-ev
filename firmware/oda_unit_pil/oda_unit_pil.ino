@@ -35,11 +35,12 @@
     ev1/oda/hedef    <-> "22.0" (retained)    ev1/kombi/durum, ev1/kombi/online <- (retained, sadece ekran icin)
 */
 
-#define AO_FW_VERSION   "2.2.0"
+#define AO_FW_VERSION   "2.3.0"
 #define AO_TYPE         "odapil"
 #define AO_DEFAULT_ID   "oda1"
 #define AO_DEFAULT_USER "oda"
 #define AO_NO_ARDUINO_OTA
+#define AO_NO_ENROLL_LOOP
 #define AO_PORTAL_MAX_S 300UL
 #include <ESP8266WiFi.h>
 #include <WiFiClientSecure.h>
@@ -486,6 +487,7 @@ static bool resolveHost(IPAddress& ip) {
 }
 
 static bool mqttConnect() {
+  if (!aoReady() && !aoEnrollOnce()) return false;   // sunucu bilgisi yoksa panelden eslesmeyi dene
 #if USE_TLS
   net.setInsecure();   // TEST icin. Ticari surumde sertifika dogrulamasi eklenecek.
   net.setBufferSizes(512, 512);

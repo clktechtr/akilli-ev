@@ -15,7 +15,7 @@
   MQTT konulari (ev1 = ev kodu, kod = cihaz kodu): ev1/cihaz/kod/{komut,durum,olcum,online,bilgi,fw,fwdurum}
     komut <- "ON"/"OFF"/"TOGGLE"     durum -> "ON"/"OFF" (retained)     olcum -> {"t":23.4,"h":45.1}
 */
-#define AO_FW_VERSION   "2.1.0"
+#define AO_FW_VERSION   "2.2.0"
 #define AO_TYPE         "cihaz"
 #define AO_DEFAULT_ID   "priz1"
 #define AO_DEFAULT_USER "cihaz"
@@ -118,7 +118,7 @@ static void onMessage(char* topic, byte* payload, unsigned int len) {
 }
 
 static void connectMqtt() {
-  if (WiFi.status() != WL_CONNECTED || mqtt.connected() || !aoConfigured()) return;
+  if (WiFi.status() != WL_CONNECTED || mqtt.connected() || !aoReady()) return;
   unsigned long now = millis();
   if (lastMqttTry != 0 && now - lastMqttTry < 5000UL) return;
   lastMqttTry = now;
@@ -228,7 +228,7 @@ static void displayLoop() {
     oled->sendBuffer(); return;
   }
   snprintf(b, sizeof(b), "%s", cfg.devId); oled->drawStr(0, 9, b);
-  const char* net = !aoConfigured() ? "KURULUM" : (mqtt.connected() ? "ONLINE" : (WiFi.status() == WL_CONNECTED ? "SUNUCU YOK" : "WIFI YOK"));
+  const char* net = !aoConfigured() ? "KURULUM" : !aoReady() ? "ESLESME" : (mqtt.connected() ? "ONLINE" : (WiFi.status() == WL_CONNECTED ? "SUNUCU YOK" : "WIFI YOK"));
   oled->drawStr(128 - oled->getStrWidth(net), 9, net);
   if (!isnan(lastT)) {
     snprintf(b, sizeof(b), "%.1f", lastT);
