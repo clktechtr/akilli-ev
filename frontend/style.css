@@ -16,14 +16,14 @@
 :root {
   --display: "Space Grotesk", "Bricolage Grotesque", system-ui, sans-serif;
   /* Gece paleti: derin mavi-yeşil zemin, ısı = kehribar, hedef = buz mavisi, eylem = nane */
-  --bg: #0e1822; --surface: #16242f; --surface-2: #1d3040; --text: #eaf1f5; --muted: #8da0b0;
-  --line: rgba(255, 255, 255, 0.09);
-  --heat: #ffb04a; --cold: #79c7ee; --brand: #6fe0c5; --on-brand: #06221c;
+  --bg: #0b1218; --surface: #121c26; --surface-2: #1a2835; --text: #e9eff4; --muted: #8b9bab;
+  --line: rgba(255, 255, 255, 0.075);
+  --heat: #f5a94d; --cold: #72bfe9; --brand: #45cfb3; --on-brand: #04201a;
   --ok: #5fd99a; --bad: #ff7a7a;
   --glow-cold: rgba(121, 199, 238, 0.20); --glow-heat: rgba(255, 176, 74, 0.28);
   --track: #2b4458; --accent: var(--heat); /* eski ad: grafik ve ısıtma vurgusu */
   --input: var(--surface-2); --card: var(--surface);
-  --r-sheet: 24px; --r-card: 16px; --r-ctl: 10px;
+  --r-sheet: 18px; --r-card: 14px; --r-ctl: 10px;
   color-scheme: dark;
 }
 @media (prefers-color-scheme: light) {
@@ -45,9 +45,9 @@ button, input, select { font: inherit; color: inherit; }
 
 /* oda ısısına göre ortam ışığı: soğuk katman hep var, ısıtma açıkken kehribar katman belirir */
 body::before, body::after { content: ""; position: fixed; inset: 0 0 auto 0; height: 70vh; pointer-events: none; z-index: 0; transition: opacity 1.4s ease; }
-body::before { background: radial-gradient(70% 70% at 50% 0%, var(--glow-cold), transparent 72%); opacity: 1; }
+body::before { background: radial-gradient(70% 70% at 50% 0%, var(--glow-cold), transparent 72%); opacity: 0.55; }
 body::after { background: radial-gradient(70% 70% at 50% 0%, var(--glow-heat), transparent 72%); opacity: 0; }
-body[data-heat="on"]::after { opacity: 1; }
+body[data-heat="on"]::after { opacity: 0.7; }
 body[data-heat="on"]::before { opacity: 0.25; }
 body[data-heat="off"]::before { opacity: 0.4; }
 #app, .screen { position: relative; z-index: 1; }
@@ -198,17 +198,6 @@ canvas { width: 100%; height: 200px; display: block; }
 .sw-hedef { background: var(--cold); }
 .sw-kombi { height: 10px; background: color-mix(in srgb, var(--heat) 28%, transparent); }
 
-/* ---- alt menü: yüzen hap ---- */
-nav { position: fixed; z-index: 5; left: 50%; transform: translateX(-50%); bottom: calc(12px + env(safe-area-inset-bottom));
-  width: min(calc(100% - 32px), 380px); display: flex; padding: 4px; gap: 2px; border-radius: 22px;
-  background: color-mix(in srgb, var(--surface) 84%, transparent); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
-  box-shadow: 0 0 0 1px var(--line); }
-nav button { position: relative; flex: 1; border: 0; background: transparent; color: var(--muted); padding: 6px 0 5px; border-radius: 18px;
-  display: grid; justify-items: center; gap: 2px; font-size: 11px; font-weight: 600; cursor: pointer; transition: background 0.2s, color 0.2s; }
-nav button.on { color: var(--brand); background: color-mix(in srgb, var(--brand) 14%, transparent); }
-nav svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-nav button.has-update::after { content: ""; position: absolute; top: 6px; left: calc(50% + 8px); width: 9px; height: 9px; border-radius: 50%; background: var(--heat); }
-
 #toast { position: fixed; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom)); transform: translate(-50%, 20px);
   background: var(--text); color: var(--bg); padding: 11px 18px; border-radius: 14px; font-size: 14px; font-weight: 550; opacity: 0;
   pointer-events: none; transition: all 0.25s; max-width: 90vw; text-align: center; z-index: 10; }
@@ -240,15 +229,12 @@ nav button.has-update::after { content: ""; position: absolute; top: 6px; left: 
 /* ---- tablet / geniş ekran: pano düzeni ---- */
 @media (min-width: 900px) {
   html, body { font-size: 16px; }
-  header { max-width: none; padding: 18px 32px 6px 112px; align-items: center; }
+  header { max-width: none; padding: 18px 32px 6px 252px; align-items: center; }
   #greet { font-size: 15px; }
   .title { font-size: 24px; }
   .clock { display: block; }
   .fs { display: inline-block; }
-  main { max-width: none; padding: 8px 32px 28px 112px; }
-  nav { left: 20px; top: 50%; bottom: auto; transform: translateY(-50%); width: 72px; flex-direction: column; padding: 6px; gap: 4px; border-radius: 22px; }
-  nav button { padding: 12px 0 9px; font-size: 11px; }
-  nav svg { width: 24px; height: 24px; }
+  main { max-width: none; padding: 8px 32px 28px 252px; }
   #toast { bottom: 28px; }
   .view:not(#v-home) { max-width: 880px; }
   #v-home { grid-template-columns: minmax(360px, 5fr) 7fr; gap: 20px; align-items: start; }
@@ -283,17 +269,13 @@ body.pano .fs { display: none; }
 /* ---- Haven esinli rötuş: Space Grotesk rakamlar ve başlıklar, hap biçimli düğmeler ---- */
 .hero-temp, .dial-target b, .tile b, .clock, .sched-time, .dev-vals, h1, h2.view-title, .title { font-family: var(--display); }
 .hero-temp { font-weight: 600; letter-spacing: -0.05em; }
-.btn, .seg, .seg button, .mini, .badge, .day, .steps .btn { border-radius: 999px; }
-.tile { border-radius: 16px; }
-.dev-sw { border-radius: 999px; }
+.badge { border-radius: 999px; }
 .dev-sw::after { right: 14px; }
 .dev-sw::before { right: 40px; }
 .dev-sw.on::before { right: 18px; }
-.btn.primary { box-shadow: 0 6px 18px -8px var(--brand); }
 
 /* cihaz yazilimi / yeni cihaz / donanim ayari */
 .has-dot { position: relative; }
-#tabs button.has-dot::after { content: ""; position: absolute; top: 8px; left: calc(50% + 8px); width: 9px; height: 9px; border-radius: 50%; background: var(--heat); box-shadow: 0 0 0 2px var(--bg); }
 .badge.has-dot::after { content: ""; display: inline-block; width: 8px; height: 8px; margin-left: 7px; border-radius: 50%; background: var(--heat); vertical-align: 1px; }
 .mini.upd { background: var(--heat); color: #2a1700; }
 .newdev { border: 1px solid var(--heat); }
@@ -305,3 +287,82 @@ body.pano .fs { display: none; }
 .hw-box:empty { display: none; }
 .hw-box { margin-top: 10px; list-style: none; }
 .hw-box .btn { margin-top: 12px; }
+
+/* ================= Kabuk v2: telefonda alt sekme çubuğu, tablette sol kenar menüsü ================= */
+:root { --nav-h: 62px; --side-w: 224px; }
+.card { box-shadow: 0 0 0 1px var(--line); }
+.btn, .mini { border-radius: var(--r-ctl); }
+.btn { padding: 10px 14px; }
+.btn.primary { background: var(--brand); color: var(--on-brand); }
+.view-title { font-size: 22px; }
+.page-top { align-items: center; margin-top: 4px; }
+
+#tabs { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; display: flex; align-items: stretch; padding: 0 4px env(safe-area-inset-bottom);
+  background: color-mix(in srgb, var(--surface) 92%, transparent); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+  border-top: 1px solid var(--line); min-height: var(--nav-h); }
+#tabs .nav-brand, #tabs .nav-foot { display: none; }
+#tabs button { position: relative; flex: 1; min-width: 0; border: 0; background: transparent; color: var(--muted); padding: 8px 0 7px; cursor: pointer;
+  display: grid; justify-items: center; align-content: center; gap: 3px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.01em; }
+#tabs button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#tabs button svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+#tabs button.on { color: var(--brand); }
+#tabs button.on::before { content: ""; position: absolute; top: 0; left: 28%; right: 28%; height: 2px; border-radius: 0 0 2px 2px; background: var(--brand); }
+#tabs button.has-dot::after, #tabs button.has-update::after { content: ""; position: absolute; top: 7px; left: calc(50% + 9px); width: 8px; height: 8px; border-radius: 50%; background: var(--heat); box-shadow: 0 0 0 2px var(--surface); }
+main { padding-bottom: calc(var(--nav-h) + 24px + env(safe-area-inset-bottom)); }
+#toast { bottom: calc(var(--nav-h) + 16px + env(safe-area-inset-bottom)); }
+
+/* Ayarlar alt sekmeleri */
+.subtabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; margin: 6px 0 2px; border-bottom: 1px solid var(--line); }
+.subtabs::-webkit-scrollbar { display: none; }
+.subtabs button { position: relative; flex: none; border: 0; background: transparent; color: var(--muted); padding: 10px 14px; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.subtabs button.on { color: var(--text); }
+.subtabs button.on::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; background: var(--brand); border-radius: 2px 2px 0 0; }
+.subtabs button.has-dot::before { content: ""; position: absolute; top: 8px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--heat); }
+#v-set[data-tab="termostat"] > .card:not([data-st="termostat"]),
+#v-set[data-tab="cihaz"] > .card:not([data-st="cihaz"]),
+#v-set[data-tab="hesap"] > .card:not([data-st="hesap"]),
+#v-set[data-tab="sistem"] > .card:not([data-st="sistem"]) { display: none; }
+
+/* Kameralar */
+.cam-grid { display: grid; gap: 10px; grid-template-columns: repeat(var(--cols, 2), 1fr); }
+.cam-grid[data-cols="1"] { --cols: 1; } .cam-grid[data-cols="2"] { --cols: 2; } .cam-grid[data-cols="3"] { --cols: 3; }
+.cam-tile { position: relative; aspect-ratio: 16 / 9; border-radius: var(--r-card); background: #070c11; overflow: hidden; box-shadow: 0 0 0 1px var(--line); }
+.cam-tile.empty { background: repeating-linear-gradient(135deg, var(--surface) 0 10px, var(--surface-2) 10px 20px); background-color: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+.cam-ph { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 2px; text-align: center; color: var(--muted); background: color-mix(in srgb, var(--bg) 55%, transparent); font-size: 12px; }
+.cam-ph svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; margin-bottom: 4px; }
+.cam-ph b { color: var(--text); font-size: 13px; }
+.cam-bar { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; align-items: center; padding: 18px 10px 8px; font-size: 12px; font-weight: 600; color: #fff; background: linear-gradient(transparent, rgba(0,0,0,0.65)); }
+.cam-live { display: inline-flex; gap: 5px; align-items: center; }
+.cam-live::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--bad); }
+.cam-info p { margin: 6px 0 0; }
+#cam-cols button { padding: 6px 14px; }
+.home-cam { display: none; }
+
+@media (min-width: 900px) {
+  :root { --side-w: 224px; }
+  #tabs { top: 0; right: auto; width: var(--side-w); flex-direction: column; align-items: stretch; padding: 18px 12px 18px; gap: 2px; border-top: 0; border-right: 1px solid var(--line); background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  #tabs .nav-brand { display: flex; align-items: center; gap: 11px; padding: 4px 10px 22px; }
+  #tabs .nav-brand b { display: block; font-family: var(--display); font-size: 17px; letter-spacing: -0.02em; }
+  #tabs .nav-brand span { display: block; font-size: 12px; color: var(--muted); margin-top: 1px; }
+  #tabs .nav-logo { width: 34px; height: 34px; flex: none; fill: none; stroke: var(--brand); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; padding: 6px; border-radius: 10px; background: color-mix(in srgb, var(--brand) 14%, transparent); box-sizing: border-box; }
+  #tabs button { flex: none; display: flex; justify-content: flex-start; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 10px; font-size: 14.5px; font-weight: 600; letter-spacing: 0; }
+  #tabs button svg { width: 20px; height: 20px; }
+  #tabs button:hover { background: var(--surface-2); color: var(--text); }
+  #tabs button.on { background: color-mix(in srgb, var(--brand) 13%, transparent); color: var(--brand); }
+  #tabs button.on::before { content: none; }
+  #tabs button.has-dot::after, #tabs button.has-update::after { top: 50%; left: auto; right: 12px; margin-top: -4px; box-shadow: none; }
+  #tabs .nav-foot { display: block; margin-top: auto; padding: 12px 10px 0; border-top: 1px solid var(--line); }
+  header { padding-left: calc(var(--side-w) + 32px); }
+  main { padding: 8px 32px 28px calc(var(--side-w) + 32px); }
+  #toast { bottom: 28px; }
+  .view:not(#v-home) { max-width: 1040px; }
+  #v-set { grid-template-columns: 1fr 1fr; align-items: start; }
+  #v-set > .view-title, #v-set > .subtabs { grid-column: 1 / -1; }
+  #v-set > .card[data-st="sistem"], #v-set > .card[data-st="cihaz"] { grid-column: auto; }
+  .dev-list { grid-template-columns: repeat(2, 1fr); align-items: start; }
+  .cam-grid[data-cols="3"] { --cols: 3; }
+  .cam-grid[data-cols="2"] { --cols: 2; }
+  .home-cam { display: block; }
+}
+@media (min-width: 1280px) { .dev-list { grid-template-columns: repeat(3, 1fr); } .view:not(#v-home) { max-width: 1280px; } }
+a { color: var(--brand); }

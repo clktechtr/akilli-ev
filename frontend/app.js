@@ -137,7 +137,7 @@ async function startApp() {
   $('#fw-card').hidden = !isAdmin();
   if (!isAdmin()) $('#pair-card').hidden = true;
   $('#dev-add-btn').hidden = !isAdmin();
-  if (r.homes[0]) $('#home-name').textContent = r.homes[0].name;
+  if (r.homes[0]) { $('#home-name').textContent = r.homes[0].name; $('#nav-home').textContent = r.homes[0].name; }
   showView('home');
   await poll();
   loadHistory();
@@ -192,6 +192,9 @@ function render() {
   if (!state) return;
   const s = state;
   $('#home-name').textContent = s.home.name;
+  $('#nav-home').textContent = s.home.name;
+  $('#nav-conn').textContent = s.mqtt ? 'Sunucu bağlı' : 'Sunucu–MQTT bağlantısı yok';
+  $('#nav-conn').style.color = s.mqtt ? '' : 'var(--bad)';
   const c = $('#conn');
   c.textContent = s.mqtt ? '' : 'Sunucu–MQTT bağlantısı yok';
   c.className = 'conn' + (s.mqtt ? '' : ' bad');
@@ -1070,6 +1073,8 @@ async function sysCheck(force, quiet) {
     $('#sys-ver').textContent = 'v' + r.current;
     const dot = document.querySelector('#tabs button[data-view="set"]');
     if (dot) dot.classList.toggle('has-update', !!r.available);
+    const sb = document.querySelector('#set-tabs [data-st="sistem"]');
+    if (sb) sb.classList.toggle('has-dot', !!r.available);
     $('#sys-apply').hidden = !(r.available && r.canApply);
     const notes = $('#sys-notes');
     notes.hidden = !(r.available && r.notes);
@@ -1188,6 +1193,8 @@ function markTabs(newCount) {
   const upd = Object.values(fwInfo).some((d) => d.updateAvailable && d.online);
   const b = document.querySelector('#tabs button[data-view="dev"]');
   if (b) b.classList.toggle('has-dot', upd || newCount > 0);
+  const cb = document.querySelector('#set-tabs [data-st="cihaz"]');
+  if (cb) cb.classList.toggle('has-dot', upd);
 }
 
 // ---- yeni cihazlar (temel yazilimli, henuz rol verilmemis)
@@ -1347,6 +1354,23 @@ async function pairSet(open) {
 function bind() {
   $('#login-form').addEventListener('submit', onLogin);
   $('#sys-check').addEventListener('click', () => sysCheck(true, false));
+  // Ayarlar alt sekmeleri ve kamera izgarasi
+  const setTab = (t) => {
+    $('#v-set').dataset.tab = t;
+    $$('#set-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.st === t));
+    try { localStorage.setItem('set-tab', t); } catch { /* yok say */ }
+  };
+  $$('#set-tabs button').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.st)));
+  let st0 = 'termostat'; try { st0 = localStorage.getItem('set-tab') || st0; } catch { /* yok say */ }
+  setTab($('#set-tabs [data-st="' + st0 + '"]') ? st0 : 'termostat');
+  const camCols = (c) => {
+    $('#cam-grid').dataset.cols = c;
+    $$('#cam-cols button').forEach((b) => b.classList.toggle('on', b.dataset.c === String(c)));
+    try { localStorage.setItem('cam-cols', String(c)); } catch { /* yok say */ }
+  };
+  $$('#cam-cols button').forEach((b) => b.addEventListener('click', () => camCols(b.dataset.c)));
+  try { const c0 = localStorage.getItem('cam-cols'); if (c0) camCols(c0); } catch { /* yok say */ }
+  $('#home-cam-go').addEventListener('click', () => showView('cam'));
   $('#fw-refresh').addEventListener('click', fwLoad);
   $('#pair-open').addEventListener('click', () => pairSet(true));
   $('#pair-close').addEventListener('click', () => pairSet(false));

@@ -2,6 +2,12 @@
 
 Her sürüm "## sürüm - tarih" başlığıyla başlar. Panelde "Güncelle" ekranında, kurulu sürümden yeni olan bölümler gösterilir.
 
+## 1.8.1 - 2026-12-03
+- **Yeni arayüz kabuğu:** Telefonda alt sekme çubuğu, tablette (900 px ve üstü) solda kenar menüsü. Daha sakin renkler, düz kartlar ve 10 px köşeli düğmeler.
+- **Ayarlar sekmeli:** Termostat, Cihazlar, Bildirim ve hesap, Sistem. Güncelleme olan sekmede turuncu nokta çıkar. Son açılan sekme hatırlanır.
+- **Kameralar sekmesi (hazırlık):** 1, 2 veya 3 sütunlu canlı görüntü ızgarası ve ana ekranda kısayol kartı. Kamera bağlantısı henüz yok. V380 Pro kameraların RTSP veya ONVIF desteği modele göre değişir, model bilgisi gelince eklenecek.
+- Cihazlar sayfası tablette iki, geniş ekranda üç sütun.
+
 ## 1.8.0 - 2026-12-02
 - **Temel yazılım:** Cihaza USB ile bir kez küçük "temel yazılım" yazılır (ESP-12 ve ESP-01 / Sonoff için ayrı). Cihaz panelde "Yeni cihaz bulundu" olarak çıkar, sen ne olarak kullanılacağını (oda ünitesi, pilli oda, kombi, priz / röle / sensör) ve ekran, sensör, tema varyasyonunu seçip onaylarsın; sunucu o rolün yazılımını ve ayarlarını cihaza kablosuz yükler. Ayrıntı: TEMEL.md.
 - **Uzaktan donanım ayarı:** Çalışan cihazların ekran, ekran teması, sensör ve pin ayarları panelden değişir (cihaz kartında "Donanım ayarı"). USB gerekmez.

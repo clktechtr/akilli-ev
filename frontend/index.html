@@ -86,7 +86,7 @@
             <button data-mode="auto">Otomatik</button>
             <button data-mode="off">Kapalı</button>
           </div>
-        </section>
+</section>
 
         <section>
           <details class="fold" id="away-card">
@@ -146,6 +146,10 @@
           <div id="stats-total" class="muted small"></div>
           <div id="stats-list" class="stats"></div>
         </section>
+        <section class="home-cam" id="home-cam">
+          <div class="row between"><div class="label" style="margin:0">Kameralar</div><button class="mini" id="home-cam-go" type="button">Aç</button></div>
+          <p class="muted small" style="margin:8px 0 0">Kamera eklenince canlı önizleme burada görünecek.</p>
+        </section>
       </div>
     </section>
 
@@ -194,6 +198,25 @@
       <div id="dev-empty" class="card muted center" hidden>Henüz cihaz yok. "Cihaz ekle" ile başla.</div>
     </section>
 
+    <!-- KAMERALAR -->
+    <section id="v-cam" class="view" hidden>
+      <div class="row between page-top">
+        <h2 class="view-title">Kameralar</h2>
+        <div class="seg" id="cam-cols" role="group" aria-label="Izgara">
+          <button data-c="1">1</button><button data-c="2" class="on">2</button><button data-c="3">3</button>
+        </div>
+      </div>
+      <div id="cam-grid" class="cam-grid" data-cols="2">
+        <div class="cam-tile empty"><div class="cam-ph"><svg viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M15 10.5l6-3v9l-6-3"/></svg><b>Kamera 1</b><span>Henüz eklenmedi</span></div></div>
+        <div class="cam-tile empty"><div class="cam-ph"><svg viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M15 10.5l6-3v9l-6-3"/></svg><b>Kamera 2</b><span>Henüz eklenmedi</span></div></div>
+      </div>
+      <div class="card cam-info">
+        <div class="label">Kamera desteği hazırlanıyor</div>
+        <p class="muted small">Bu sekme canlı görüntü ızgarası için hazır: telefonda tek veya iki sütun, tablette üç sütuna kadar. Kameralar eklenince buradan izlenecek ve ana ekranda küçük önizleme olarak görünecek.</p>
+        <p class="muted small">V380 Pro uygulamasıyla çalışan kameraların çoğu görüntüyü kendi bulut hizmetine gönderir. Eve bağlanabilmeleri için kameranın RTSP veya ONVIF desteği olmalı. Kameranın model adını öğrendiğimizde hangisinin uygun olduğunu birlikte kontrol ederiz.</p>
+      </div>
+    </section>
+
     <!-- PROGRAM -->
     <section id="v-prog" class="view" hidden>
       <h2 class="view-title">Program</h2>
@@ -222,7 +245,13 @@
     <!-- AYARLAR -->
     <section id="v-set" class="view" hidden>
       <h2 class="view-title">Ayarlar</h2>
-      <div class="card">
+      <div class="subtabs" id="set-tabs" role="tablist">
+        <button role="tab" data-st="termostat" class="on">Termostat</button>
+        <button role="tab" data-st="cihaz">Cihazlar</button>
+        <button role="tab" data-st="hesap">Bildirim ve hesap</button>
+        <button role="tab" data-st="sistem">Sistem</button>
+      </div>
+      <div class="card" data-st="termostat">
         <div class="label">Sıcaklık sensörü</div>
         <label>Aktif sensör
           <select id="set-sensor">
@@ -242,7 +271,7 @@
         <button class="btn primary" id="set-save">Kaydet</button>
       </div>
 
-      <div class="card">
+      <div class="card" data-st="termostat">
         <div class="label">Kalibrasyon</div>
         <p class="muted small">Sensörü referans bir termometrenin yanına koy ve ölçümün oturması için en az 10 dakika bekle. Ham değer son 30 saniyenin ortalamasıdır.</p>
         <div class="kv"><span>Ham değer</span><b id="cal-raw">--</b></div>
@@ -267,7 +296,7 @@
         <p class="muted small">İki nokta için ölçümler birbirinden en az 3 °C farklı olmalı (örn. oda sıcaklığı ve ılık su).</p>
       </div>
 
-      <div class="card" id="push-card">
+      <div class="card" id="push-card" data-st="hesap">
         <div class="label">Bildirimler</div>
         <p id="push-status" class="muted small"></p>
         <div class="row">
@@ -279,7 +308,7 @@
         <p class="muted small">Uyarılar bildirim kapalı olsa da ana sayfanın üstünde görünür.</p>
       </div>
 
-      <div class="card" id="users-card" hidden>
+      <div class="card" id="users-card" hidden data-st="hesap">
         <div class="label">Kullanıcılar</div>
         <ul id="user-list" class="list"></ul>
         <form id="user-form">
@@ -289,7 +318,7 @@
         </form>
       </div>
 
-      <div class="card" id="pair-card" hidden>
+      <div class="card" id="pair-card" hidden data-st="cihaz">
         <div class="label">Cihaz eşleştirme</div>
         <p class="muted small">Yeni cihaz Wi-Fi'a bağlanınca sunucuyu ve MQTT parolasını kendisi alır, hiçbir şey yazmazsın. Cihazı açmadan önce eşleştirmeyi aç.</p>
         <p id="pair-msg" class="small"></p>
@@ -300,7 +329,7 @@
         </div>
       </div>
 
-      <div class="card" id="fw-card" hidden>
+      <div class="card" id="fw-card" hidden data-st="cihaz">
         <div class="label">Cihaz yazılımı (oda, kombi, pilli oda, genel cihazlar)</div>
         <ul id="fw-list" class="list"></ul>
         <p id="fw-msg" class="muted small"></p>
@@ -309,7 +338,7 @@
         <p class="muted small">Yazılım dosyaları sistem güncellemesiyle TX6'ya gelir. Güncelleme ev ağında yapılır, internet gerekmez. Kombi veya röle güncellenirken röle kısa süre kapanır, ilk denemeyi oda ünitesinde yap. Pilli cihazlar uyanınca güncellenir.</p>
       </div>
 
-      <div class="card" id="sys-card" hidden>
+      <div class="card" id="sys-card" hidden data-st="sistem">
         <div class="label">Sistem güncelleme</div>
         <div class="kv"><span>Kurulu sürüm</span><b id="sys-ver">-</b></div>
         <p id="sys-msg" class="muted small"></p>
@@ -321,7 +350,7 @@
         <p class="muted small">Güncelleme sırasında panel bir iki dakika yanıt vermeyebilir. Önce otomatik yedek alınır; yeni sürüm açılmazsa eski sürüme dönülür. Parolalar ve geçmiş kayıtlar korunur.</p>
       </div>
 
-      <div class="card">
+      <div class="card" data-st="hesap">
         <div class="label">Hesap</div>
         <div class="kv"><span>Giriş</span><b id="acc-email">-</b></div>
         <div class="kv"><span>Sunucu</span><b id="acc-api" class="small">-</b></div>
@@ -330,11 +359,14 @@
     </section>
   </main>
 
-  <nav id="tabs">
-    <button data-view="home" class="on"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Ana</button>
-    <button data-view="dev"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg>Cihazlar</button>
-    <button data-view="prog"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Program</button>
-    <button data-view="set"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>Ayarlar</button>
+  <nav id="tabs" aria-label="Ana menü">
+    <div class="nav-brand"><svg viewBox="0 0 24 24" class="nav-logo"><path d="M3 11l9-8 9 8"/><path d="M5.5 9.5V20h13V9.5"/><path d="M12 16a2.6 2.6 0 1 0 0-.01"/></svg><div><b>Akıllı Ev</b><span id="nav-home">Evim</span></div></div>
+    <button data-view="home" class="on"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Ana</span></button>
+    <button data-view="dev"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg><span>Cihazlar</span></button>
+    <button data-view="cam"><svg viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M15 10.5l6-3v9l-6-3"/></svg><span>Kameralar</span></button>
+    <button data-view="prog"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Program</span></button>
+    <button data-view="set"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg><span>Ayarlar</span></button>
+    <div class="nav-foot"><div id="nav-conn" class="small muted"></div></div>
   </nav>
 </div>
 
