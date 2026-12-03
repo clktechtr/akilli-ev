@@ -183,6 +183,10 @@ function register(app, { auth, adminOnly, wrap, httpErr, st, homeOf, pub, native
       if (!j || j.tur !== 'temel') continue;
       const id = m[1];
       const kd = T[`cihaz/${id}/kurdurum`];
+      const on = !!T[`cihaz/${id}/online`] && T[`cihaz/${id}/online`].v === 'online';
+      // kurulum komutu verilmis ve cihaz artik cevrimdisi: rol yazilimiyla yeni kodla yeniden baslamistir.
+      // Eski gecici kayitlari temizle ve "yeni cihaz" listesinden cikar.
+      if (!on && kd && kd.v) { for (const x of ['donanim', 'online', 'kurdurum', 'kur', 'fw', 'fwdurum']) { pub(home.prefix, `cihaz/${id}/${x}`, '', true); delete T[`cihaz/${id}/${x}`]; } continue; }
       out.push({ id, fw: j.fw || null, flash: j.flash || 0, grup: grupOf(j.flash), rssi: j.rssi ?? null,
         online: !!T[`cihaz/${id}/online`] && T[`cihaz/${id}/online`].v === 'online',
         kurdurum: kd && kd.v ? { text: kd.v, ageSec: Math.round((Date.now() - kd.ts) / 1000) } : null });

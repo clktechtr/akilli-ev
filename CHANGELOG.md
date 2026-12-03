@@ -2,6 +2,16 @@
 
 Her sürüm "## sürüm - tarih" başlığıyla başlar. Panelde "Güncelle" ekranında, kurulu sürümden yeni olan bölümler gösterilir.
 
+## 1.10.0 - 2026-12-03
+- **Cihazlar ekranı yenilendi:** Oda ve kombi ünitesi de listede. Cihaza dokununca özelliğine göre detay açılır: oda ünitesinde sensör seçimi, kalibrasyon ve sihirbaz, donanım ayarı, yazılım güncelleme; her cihazda adı değiştirme. Ayarlar'daki Cihazlar sekmesi kalktı.
+- **Cihaz ekle** artık seçenekli: temel yazılımlı ESP, boş ESP'ye yazılım yükle, Sonoff / eWeLink, Tasmota, kendi yaptığım.
+- Uyarı kutusu tek satırlık özet, dokununca açılır. Başlık ve Düzenle satırı sıkılaştırıldı. Tablet menüsü daha dar ve daraltılabilir.
+- **Günlük sekmesi (yönetici):** Sunucu ve cihaz olayları, hatalar; kopyala ve temizle.
+- **Cihaz yükleyici panelden:** Ayarlar > Sistem > Cihaz yükleyici (yönetici). Dosya indirmek gerekmez.
+- Kurulum bitince "Yeni cihaz bulundu" kutusu takılı kalmaz.
+- Sunucu, oda ünitesi ekranındaki grafik için son 8 saati saklar; cihaz yeniden açılınca grafik eski verilerle dolar, kapalı kalınan süre boş görünür.
+- **Cihaz yazılımı (oda/pilli oda 2.5.0, kombi/genel 2.4.0, temel 1.1.0):** Durum LED'i (hızlı: Wi-Fi'a bağlanıyor, çift kısa: sunucuya bağlanamıyor, yavaş: kurulum ağı, 3 sn'de bir nabız: bağlı). Wi-Fi denemesi 25 sn arayla yapılır ve modem uykusu kapatıldı (yeniden açılışta bağlanma sorunu). Donanım ayarı uygulanınca oluşan komut-yanki döngüsü (bağlantı kopup gelme) giderildi. Kurulum sayfasına "Şifreyi göster" eklendi.
+
 ## 1.9.0 - 2026-12-03
 - **Ana ekran kartlarla:** Termostat, hızlı ayar, tatil modu, geçmiş, ısıtma süresi, oda sıcaklığı, kombi durumu, her cihaz (priz, röle, sensör) ve kamera kutuları birer karttır. "Düzenle" ile kart ekler, kaldırır, sırasını ve boyutunu (küçük, orta, büyük, tam genişlik) seçersin. Büyük sensör kartı 24 saatlik grafik gösterir. Priz ve röle kartından doğrudan aç / kapat yapılır.
 - Düzen telefon ve tablet için ayrı, o cihazın tarayıcısında saklanır.

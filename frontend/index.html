@@ -161,47 +161,90 @@
 
     <!-- CİHAZLAR -->
     <section id="v-dev" class="view" hidden>
-      <div class="row between dev-top">
-        <h2 class="view-title">Cihazlar</h2>
-        <button class="btn primary add-btn" id="dev-add-btn" hidden>+ Cihaz ekle</button>
-      </div>
+      <div id="dev-main" class="view-in">
+        <div class="row between dev-top">
+          <h2 class="view-title">Cihazlar</h2>
+          <button class="btn primary add-btn" id="dev-add-btn" hidden>+ Cihaz ekle</button>
+        </div>
 
-      <div id="dev-new-info" class="card" hidden>
-        <div class="label">Cihaz eklendi</div>
-        <pre id="dev-new-text" class="dev-info"></pre>
-        <button class="btn" id="dev-new-close">Tamam</button>
-      </div>
+        <div id="dev-add-menu" class="card add-menu" hidden>
+          <div class="row between"><div class="label" style="margin:0">Ne eklemek istiyorsun?</div><button class="mini" id="dev-add-close" type="button">Kapat</button></div>
+          <button class="choice" data-add="temel" type="button"><b>Temel yazılımlı ESP</b><span>Daha önce temel yazılım yüklediğin cihaz. Wi-Fi'a bağlanınca kendini gösterir, sen ne olacağını seçersin.</span></button>
+          <button class="choice" data-add="bos" type="button"><b>Boş ESP'ye yazılım yükle</b><span>Yeni veya yazılımsız ESP-01 / ESP-12. USB ile bilgisayar, tablet veya telefondan.</span></button>
+          <button class="choice" data-add="sonoff" type="button"><b>Sonoff / eWeLink priz ve röle</b><span>Hazır alınmış, eWeLink veya Google Home ile çalışan cihazlar.</span></button>
+          <button class="choice" data-add="mqtt" type="button"><b>Tasmota, Shelly veya başka MQTT cihazı</b><span>Zaten MQTT konuşan hazır cihazlar.</span></button>
+          <button class="choice" data-add="native" type="button"><b>Kendi yaptığım cihaz (kodla)</b><span>Genel cihaz yazılımı yüklü, kod girerek bağlanır.</span></button>
+        </div>
 
-      <form id="dev-form" class="card" hidden>
-        <div class="label">Yeni cihaz</div>
-        <label>Cihaz adı
-          <input type="text" id="df-name" maxlength="40" placeholder="Salon prizi" required>
-        </label>
-        <label>Cihaz tipi
-          <select id="df-driver">
-            <option value="native">Kendi yaptığım (ESP)</option>
-            <option value="mqtt">Hazır cihaz (MQTT: Tasmota, Shelly, özel)</option>
-          </select>
-        </label>
-        <label>Ne yapar?
-          <select id="df-kind"></select>
-        </label>
-        <div id="df-mqtt" hidden>
-          <label>Ürün şablonu
-            <select id="df-preset"></select>
+        <div id="dev-pair-wrap" hidden></div>
+
+        <div id="sonoff-card" class="card" hidden>
+          <div class="label">Sonoff / eWeLink cihazı ekle</div>
+          <p class="muted small">Bu cihazlar kendi yazılımıyla eWeLink bulutuna bağlanır. Panelden ve internetsiz kontrol etmek için yazılımı bu sistemin yazılımıyla değiştiririz. Değişimden sonra eWeLink ve Google Home'daki bağlantı çalışmaz.</p>
+          <label>Cihazın modeli (kutu veya etiket üstünde yazar)
+            <select id="sn-model">
+              <option value="bilinmiyor">Bilmiyorum (priz / röle)</option>
+              <option value="basic">Sonoff Basic / R2 / R3</option>
+              <option value="mini">Sonoff Mini / Mini R2</option>
+              <option value="th">Sonoff TH10 / TH16</option>
+              <option value="s26">Sonoff S26 / S20 / S31 priz</option>
+              <option value="pow">Sonoff POW (güç ölçer)</option>
+              <option value="tuya">Tuya / Smart Life markalı</option>
+              <option value="esp32">Yeni nesil (ESP32 çipli)</option>
+            </select>
           </label>
-          <div id="df-fields"></div>
+          <div id="sn-info" class="small sn-info"></div>
+          <div class="row">
+            <button class="btn" type="button" id="sn-loader">Yükleyiciyi aç</button>
+            <button class="btn primary" type="button" id="sn-add">Röle olarak ekle</button>
+          </div>
         </div>
-        <p id="df-hint" class="muted small"></p>
-        <div class="row">
-          <button class="btn" type="button" id="df-cancel">Vazgeç</button>
-          <button class="btn primary" type="submit">Ekle</button>
-        </div>
-      </form>
 
-      <div id="newdev-box" class="dev-list"></div>
-      <div id="dev-list" class="dev-list"></div>
-      <div id="dev-empty" class="card muted center" hidden>Henüz cihaz yok. "Cihaz ekle" ile başla.</div>
+        <div id="dev-new-info" class="card" hidden>
+          <div class="label">Cihaz eklendi</div>
+          <pre id="dev-new-text" class="dev-info"></pre>
+          <button class="btn" id="dev-new-close">Tamam</button>
+        </div>
+
+        <form id="dev-form" class="card" hidden>
+          <div class="label">Yeni cihaz</div>
+          <label>Cihaz adı
+            <input type="text" id="df-name" maxlength="40" placeholder="Salon prizi" required>
+          </label>
+          <label hidden>Cihaz tipi
+            <select id="df-driver">
+              <option value="native">Kendi yaptığım (ESP)</option>
+              <option value="mqtt">Hazır cihaz (MQTT: Tasmota, Shelly, özel)</option>
+            </select>
+          </label>
+          <label>Ne yapar?
+            <select id="df-kind"></select>
+          </label>
+          <div id="df-mqtt" hidden>
+            <label>Ürün şablonu
+              <select id="df-preset"></select>
+            </label>
+            <div id="df-fields"></div>
+          </div>
+          <p id="df-hint" class="muted small"></p>
+          <div class="row">
+            <button class="btn" type="button" id="df-cancel">Vazgeç</button>
+            <button class="btn primary" type="submit">Ekle</button>
+          </div>
+        </form>
+
+        <div id="newdev-box" class="dev-list"></div>
+        <div id="dev-list" class="dev-list"></div>
+      </div>
+
+      <div id="dev-detail" hidden>
+        <div class="dd-top">
+          <button class="mini" id="dd-back" type="button">‹ Cihazlar</button>
+          <button class="mini" id="dd-rename" type="button" hidden>Adı değiştir</button>
+        </div>
+        <div class="dd-head"><div id="dd-name" class="dd-name"></div><span id="dd-badge" class="badge"></span></div>
+        <div id="dd-body" class="dd-body"></div>
+      </div>
     </section>
 
     <!-- KAMERALAR -->
@@ -252,54 +295,9 @@
     <section id="v-set" class="view" hidden>
       <h2 class="view-title">Ayarlar</h2>
       <div class="subtabs" id="set-tabs" role="tablist">
-        <button role="tab" data-st="termostat" class="on">Termostat</button>
-        <button role="tab" data-st="cihaz">Cihazlar</button>
-        <button role="tab" data-st="hesap">Bildirim ve hesap</button>
+        <button role="tab" data-st="hesap" class="on">Hesap</button>
         <button role="tab" data-st="sistem">Sistem</button>
-      </div>
-      <div class="card" data-st="termostat">
-        <div class="label">Sıcaklık sensörü</div>
-        <label>Aktif sensör
-          <select id="set-sensor">
-            <option value="ds18b20">DS18B20 (önerilen, 0,1 °C)</option>
-            <option value="aht10">AHT10 (sıcaklık + nem)</option>
-            <option value="dht11">DHT11 (1 °C hassasiyet)</option>
-          </select>
-        </label>
-        <label>Histerezis (°C)
-          <input type="number" id="set-hist" step="0.05" min="0.1" max="3">
-        </label>
-        <label>Pilli ünite ölçüm aralığı (saniye)
-          <input type="number" id="set-iv" step="10" min="30" max="900">
-        </label>
-        <p class="muted small">Aralık uzadıkça pil ömrü uzar (300 sn = 5 dk önerilir). Prizli ünitede etkisizdir. Ünite bir sonraki uyanışında uygular.</p>
-        <p class="muted small">Hedef 22,0 ve histerezis 0,3 ise kombi 21,7 altında açılır, 22,0 üstünde kapanır.</p>
-        <button class="btn primary" id="set-save">Kaydet</button>
-      </div>
-
-      <div class="card" data-st="termostat">
-        <div class="label">Kalibrasyon</div>
-        <p class="muted small">Sensörü referans bir termometrenin yanına koy ve ölçümün oturması için en az 10 dakika bekle. Ham değer son 30 saniyenin ortalamasıdır.</p>
-        <div class="kv"><span>Ham değer</span><b id="cal-raw">--</b></div>
-        <div class="kv"><span>Düzeltilmiş değer</span><b id="cal-cur">--</b></div>
-        <div class="grid2">
-          <label>Offset (°C)<input type="number" id="cal-offset" step="0.01"></label>
-          <label>Eğim (gain)<input type="number" id="cal-gain" step="0.0001"></label>
-        </div>
-        <div class="row">
-          <button class="btn" id="cal-manual">Elle uygula</button>
-          <button class="btn" id="cal-clear">Sıfırla</button>
-        </div>
-        <hr>
-        <div class="label small">Sihirbaz</div>
-        <label>Referans sıcaklık (°C)<input type="number" id="cal-ref" step="0.01" placeholder="örn. 22.40"></label>
-        <button class="btn" id="cal-add">Noktayı kaydet</button>
-        <ul id="cal-points" class="list"></ul>
-        <div class="row">
-          <button class="btn" id="cal-apply1">1 nokta (offset)</button>
-          <button class="btn primary" id="cal-apply2">2 nokta (offset + eğim)</button>
-        </div>
-        <p class="muted small">İki nokta için ölçümler birbirinden en az 3 °C farklı olmalı (örn. oda sıcaklığı ve ılık su).</p>
+        <button role="tab" data-st="gunluk" id="st-log" hidden>Günlük</button>
       </div>
 
       <div class="card" id="push-card" data-st="hesap">
@@ -324,24 +322,11 @@
         </form>
       </div>
 
-      <div class="card" id="pair-card" hidden data-st="cihaz">
-        <div class="label">Cihaz eşleştirme</div>
-        <p class="muted small">Yeni cihaz Wi-Fi'a bağlanınca sunucuyu ve MQTT parolasını kendisi alır, hiçbir şey yazmazsın. Cihazı açmadan önce eşleştirmeyi aç.</p>
-        <p id="pair-msg" class="small"></p>
-        <ul id="pair-list" class="list"></ul>
-        <div class="row">
-          <button class="btn primary" id="pair-open" type="button">Eşleştirmeyi aç (10 dk)</button>
-          <button class="btn" id="pair-close" type="button" hidden>Kapat</button>
-        </div>
-      </div>
-
-      <div class="card" id="fw-card" hidden data-st="cihaz">
-        <div class="label">Cihaz yazılımı (oda, kombi, pilli oda, genel cihazlar)</div>
-        <ul id="fw-list" class="list"></ul>
-        <p id="fw-msg" class="muted small"></p>
-        <button class="btn" id="fw-refresh" type="button">Yenile</button>
-        <p class="small"><a href="/yukleyici.html" download="akilli-ev-yukleyici.html">Cihaz yükleyici uygulamasını indir</a> <span class="muted">(yeni/boş cihaza ilk yazılımı yüklemek için; bilgisayarda Chrome veya Edge ile aç)</span></p>
-        <p class="muted small">Yazılım dosyaları sistem güncellemesiyle TX6'ya gelir. Güncelleme ev ağında yapılır, internet gerekmez. Kombi veya röle güncellenirken röle kısa süre kapanır, ilk denemeyi oda ünitesinde yap. Pilli cihazlar uyanınca güncellenir.</p>
+      <div class="card" data-st="hesap">
+        <div class="label">Hesap</div>
+        <div class="kv"><span>Giriş</span><b id="acc-email">-</b></div>
+        <div class="kv"><span>Sunucu</span><b id="acc-api" class="small">-</b></div>
+        <button class="btn danger" id="logout">Çıkış yap</button>
       </div>
 
       <div class="card" id="sys-card" hidden data-st="sistem">
@@ -356,11 +341,77 @@
         <p class="muted small">Güncelleme sırasında panel bir iki dakika yanıt vermeyebilir. Önce otomatik yedek alınır; yeni sürüm açılmazsa eski sürüme dönülür. Parolalar ve geçmiş kayıtlar korunur.</p>
       </div>
 
-      <div class="card" data-st="hesap">
-        <div class="label">Hesap</div>
-        <div class="kv"><span>Giriş</span><b id="acc-email">-</b></div>
-        <div class="kv"><span>Sunucu</span><b id="acc-api" class="small">-</b></div>
-        <button class="btn danger" id="logout">Çıkış yap</button>
+      <div class="card" id="loader-card" hidden data-st="sistem">
+        <div class="label">Cihaz yükleyici</div>
+        <p class="muted small">Boş bir ESP'ye temel yazılımı USB kablosuyla buradan yüklersin, dosya indirmen gerekmez. Cihazı bu telefona, tablete veya bilgisayara USB ile bağla.</p>
+        <button class="btn primary" id="loader-open" type="button">Yükleyiciyi aç</button>
+        <p id="loader-note" class="muted small"></p>
+      </div>
+
+      <div class="card" id="log-card" hidden data-st="gunluk">
+        <div class="row between"><div class="label" style="margin:0">Olay günlüğü</div>
+          <div class="seg" id="log-lvl"><button data-l="" class="on">Hepsi</button><button data-l="hata">Hata</button></div></div>
+        <p class="muted small">Sunucunun ve cihazların son olayları. Sorun olduğunda bu ekranı göster.</p>
+        <div id="log-list" class="log-list"></div>
+        <div class="row"><button class="btn" id="log-refresh" type="button">Yenile</button><button class="btn" id="log-copy" type="button">Kopyala</button><button class="btn danger" id="log-clear" type="button">Temizle</button></div>
+      </div>
+
+      <div id="stash" hidden>
+        <div class="card" id="pair-card">
+          <div class="label">Cihaz eşleştirme</div>
+          <p class="muted small">Yeni cihaz Wi-Fi'a bağlanınca sunucuyu ve MQTT parolasını kendisi alır, hiçbir şey yazmazsın. Cihazı açmadan önce eşleştirmeyi aç.</p>
+          <p id="pair-msg" class="small"></p>
+          <ul id="pair-list" class="list"></ul>
+          <div class="row">
+            <button class="btn primary" id="pair-open" type="button">Eşleştirmeyi aç (10 dk)</button>
+            <button class="btn" id="pair-close" type="button" hidden>Kapat</button>
+          </div>
+        </div>
+
+        <div class="card" id="card-sensor">
+          <div class="label">Sıcaklık sensörü ve ölçüm</div>
+          <label>Aktif sensör
+            <select id="set-sensor">
+              <option value="ds18b20">DS18B20 (önerilen, 0,1 °C)</option>
+              <option value="aht10">AHT10 (sıcaklık + nem)</option>
+              <option value="dht11">DHT11 (1 °C hassasiyet)</option>
+            </select>
+          </label>
+          <label>Histerezis (°C)
+            <input type="number" id="set-hist" step="0.05" min="0.1" max="3">
+          </label>
+          <label id="lab-iv">Pilli ünite ölçüm aralığı (saniye)
+            <input type="number" id="set-iv" step="10" min="30" max="900">
+          </label>
+          <p class="muted small">Aralık uzadıkça pil ömrü uzar (300 sn = 5 dk önerilir). Prizli ünitede etkisizdir. Ünite bir sonraki uyanışında uygular.</p>
+          <p class="muted small">Hedef 22,0 ve histerezis 0,3 ise kombi 21,7 altında açılır, 22,0 üstünde kapanır.</p>
+          <button class="btn primary" id="set-save">Kaydet</button>
+        </div>
+
+        <div class="card" id="card-cal">
+          <div class="label">Kalibrasyon</div>
+          <p class="muted small">Sensörü referans bir termometrenin yanına koy ve ölçümün oturması için en az 10 dakika bekle. Ham değer son 30 saniyenin ortalamasıdır.</p>
+          <div class="kv"><span>Ham değer</span><b id="cal-raw">--</b></div>
+          <div class="kv"><span>Düzeltilmiş değer</span><b id="cal-cur">--</b></div>
+          <div class="grid2">
+            <label>Offset (°C)<input type="number" id="cal-offset" step="0.01"></label>
+            <label>Eğim (gain)<input type="number" id="cal-gain" step="0.0001"></label>
+          </div>
+          <div class="row">
+            <button class="btn" id="cal-manual">Elle uygula</button>
+            <button class="btn" id="cal-clear">Sıfırla</button>
+          </div>
+          <hr>
+          <div class="label small">Sihirbaz</div>
+          <label>Referans sıcaklık (°C)<input type="number" id="cal-ref" step="0.01" placeholder="örn. 22.40"></label>
+          <button class="btn" id="cal-add">Noktayı kaydet</button>
+          <ul id="cal-points" class="list"></ul>
+          <div class="row">
+            <button class="btn" id="cal-apply1">1 nokta (offset)</button>
+            <button class="btn primary" id="cal-apply2">2 nokta (offset + eğim)</button>
+          </div>
+          <p class="muted small">İki nokta için ölçümler birbirinden en az 3 °C farklı olmalı (örn. oda sıcaklığı ve ılık su).</p>
+        </div>
       </div>
     </section>
   </main>
@@ -372,7 +423,7 @@
     <button data-view="cam"><svg viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M15 10.5l6-3v9l-6-3"/></svg><span>Kameralar</span></button>
     <button data-view="prog"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Program</span></button>
     <button data-view="set"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg><span>Ayarlar</span></button>
-    <div class="nav-foot"><div id="nav-conn" class="small muted"></div></div>
+    <div class="nav-foot"><div id="nav-conn" class="small muted"></div><button id="nav-fold" class="nav-fold" type="button" aria-label="Menüyü daralt"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg><span>Daralt</span></button></div>
   </nav>
 </div>
 
@@ -381,6 +432,13 @@
     <div class="row between"><div class="label" style="margin:0">Ana ekrana kart ekle</div><button class="mini" id="w-sheet-close" type="button">Kapat</button></div>
     <div id="w-sheet-list"></div>
   </div>
+</div>
+<div id="dlg" class="w-sheet" hidden>
+  <form class="w-sheet-box dlg-box" role="dialog" aria-label="Ad">
+    <div class="label" id="dlg-title">Ad</div>
+    <input type="text" id="dlg-input" maxlength="40" autocomplete="off">
+    <div class="row"><button class="btn" type="button" id="dlg-cancel">Vazgeç</button><button class="btn primary" type="submit">Kaydet</button></div>
+  </form>
 </div>
 <div id="toast" role="status"></div>
 

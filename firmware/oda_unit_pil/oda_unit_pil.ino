@@ -35,11 +35,12 @@
     ev1/oda/hedef    <-> "22.0" (retained)    ev1/kombi/durum, ev1/kombi/online <- (retained, sadece ekran icin)
 */
 
-#define AO_FW_VERSION   "2.4.0"
+#define AO_FW_VERSION   "2.5.0"
 #define AO_TYPE         "odapil"
 #define AO_DEFAULT_ID   "oda1"
 #define AO_DEFAULT_USER "oda"
 #define AO_NO_ARDUINO_OTA
+#define AO_PIL
 #define AO_NO_ENROLL_LOOP
 #define AO_PORTAL_MAX_S 300UL
 #include <ESP8266WiFi.h>

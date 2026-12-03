@@ -35,11 +35,12 @@ def array_block(src, name):
     m = re.search(name + r'\[\]\s*=\s*\{(.*?)\n\};', src, re.S)
     return m.group(1) if m else ''
 
-oda = {'opts': opts_from(macro_block('AO_ODA_OPT_ROWS')), 'presets': presets_from(macro_block('AO_ODA_PRESET_ROWS'))}
+oda_base = opts_from(macro_block('AO_ODA_OPT_ROWS'))
+oda = {'opts': oda_base + opts_from(array_block(read('oda_unit/oda_unit.ino'), 'OPTS').replace('AO_ODA_OPT_ROWS,', '')), 'presets': presets_from(macro_block('AO_ODA_PRESET_ROWS'))}
 g = read('genel_unit/genel_unit.ino')
 genel = {'opts': opts_from(array_block(g, 'OPTS')), 'presets': presets_from(array_block(g, 'PRESETS'))}
 pl = read('oda_unit_pil/oda_unit_pil.ino')
-pil = {'opts': oda['opts'] + opts_from(array_block(pl, 'OPTS')), 'presets': oda['presets']}
+pil = {'opts': oda_base + opts_from(array_block(pl, 'OPTS')), 'presets': oda['presets']}
 cat = {'oda': oda, 'oda_pil': pil, 'oda_pil_li': pil, 'genel': genel, 'kombi': {'opts': [], 'presets': []}}
 assert len(oda['opts']) >= 10 and len(oda['presets']) >= 5 and len(genel['opts']) >= 10 and len(genel['presets']) >= 5, 'katalog bos'
 json.dump(cat, open(sys.argv[1], 'w', encoding='utf-8'), ensure_ascii=False, indent=1)

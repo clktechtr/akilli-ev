@@ -111,6 +111,21 @@
     "label": "Nokia: arka isik pini (-1: yok)",
     "def": "-1",
     "choices": null
+   },
+   {
+    "key": "led_pin",
+    "label": "Durum LED pini (yoksa -1)",
+    "def": "16",
+    "choices": null
+   },
+   {
+    "key": "led_low",
+    "label": "LED dusuk seviyede yanar",
+    "def": "evet",
+    "choices": [
+     "evet",
+     "hayir"
+    ]
    }
   ],
   "presets": [

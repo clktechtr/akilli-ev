@@ -46,7 +46,7 @@
 //   Panelden yazilim guncelleme: Ayarlar > Cihaz yazilimi.
 // (Kodla sabitlemek istersen DEFAULT_WIFI_SSID, DEFAULT_WIFI_PASS, DEFAULT_MQTT_HOST, DEFAULT_MQTT_PASS, DEFAULT_OTA_PASS tanimla;
 //  ilk acilista hafizaya yazilir. Paylasilan .bin'de BOS birak.)
-#define AO_FW_VERSION    "2.4.0"
+#define AO_FW_VERSION    "2.5.0"
 #define AO_TYPE          "oda"
 #define AO_DEFAULT_ID    "oda1"
 #define AO_DEFAULT_USER  "oda"
@@ -124,6 +124,7 @@ static void otaLoop() {
 static void otaLoop() {}
 #endif
 
+static char T_GECMIS[40];
 static char T_SIC[40], T_HEDEF[40], T_AYAR[40], T_ONLINE[40], T_KDURUM[40], T_KONLINE[40], T_FW[40], T_FWDURUM[40], T_DON[40], T_DKOM[40], T_DDUR[40];
 static char donPending[260]; static bool donPendingSet = false;
 static void buildTopics() {
@@ -135,7 +136,7 @@ static void buildTopics() {
   aoTopic(T_KONLINE, sizeof(T_KONLINE), "kombi/online");
   aoTopic(T_FW, sizeof(T_FW), "oda/fw");
   aoTopic(T_FWDURUM, sizeof(T_FWDURUM), "oda/fwdurum");
-  aoTopic(T_DON, sizeof(T_DON), "oda/donanim"); aoTopic(T_DKOM, sizeof(T_DKOM), "oda/donanimkomut"); aoTopic(T_DDUR, sizeof(T_DDUR), "oda/donanimdurum");
+  aoTopic(T_GECMIS, sizeof(T_GECMIS), "oda/gecmis"); aoTopic(T_DON, sizeof(T_DON), "oda/donanim"); aoTopic(T_DKOM, sizeof(T_DKOM), "oda/donanimkomut"); aoTopic(T_DDUR, sizeof(T_DDUR), "oda/donanimdurum");
 }
 static char fwPending[224];
 static bool fwPendingSet = false;
@@ -155,7 +156,11 @@ Adafruit_AHTX0 aht;
 static DHT* gDht = nullptr;
 #define dht (*gDht)
 
-static const AoOpt OPTS[] = { AO_ODA_OPT_ROWS };
+static const AoOpt OPTS[] = {
+  AO_ODA_OPT_ROWS,
+  {"led_pin", "Durum LED pini (yoksa -1)", "16", nullptr},
+  {"led_low", "LED dusuk seviyede yanar", "evet", "evet|hayir"}
+};
 static const AoPreset PRESETS[] = { AO_ODA_PRESET_ROWS };
 
 
@@ -181,6 +186,7 @@ static void applyHardware() {
   if (aoGoodPin(v = aoOptInt("dht_pin", 2))) PIN_DHT = v;
   if (aoGoodPin(v = aoOptInt("btn_ust", 12)) && v != 16) PIN_BTN_UP = v;
   if (aoGoodPin(v = aoOptInt("btn_alt", 13)) && v != 16) PIN_BTN_DOWN = v;
+  aoLedSet(aoOptInt("led_pin", 16), aoOptIs("led_low", "evet"));
   oneWire.begin(PIN_DS18B20);
   gDht = new DHT(PIN_DHT, DHT11);
   btnUp.pin = PIN_BTN_UP;
@@ -389,7 +395,9 @@ void onMessage(char* topic, byte* payload, unsigned int len) {
   msg.reserve(len + 1);
   for (unsigned int i = 0; i < len; i++) msg += (char)payload[i];
 
-  if (t == T_DKOM) {
+  if (t == T_GECMIS) {
+    ekran.gecmisYukle(msg.c_str());
+  } else if (t == T_DKOM) {
     strncpy(donPending, msg.c_str(), sizeof(donPending) - 1); donPending[sizeof(donPending) - 1] = 0; donPendingSet = true;
   } else if (t == T_FW) {                      // guncelleme komutu: callback icinde degil, dongude calistirilir
     strncpy(fwPending, msg.c_str(), sizeof(fwPending) - 1);
@@ -438,6 +446,7 @@ void connectMqtt() {
     mqtt.subscribe(T_KONLINE);
     mqtt.subscribe(T_FW);
     mqtt.subscribe(T_DKOM);
+    mqtt.subscribe(T_GECMIS);
     aoCfgPublish(mqtt, T_DON);
     Serial.println(F("MQTT baglandi"));
   }
@@ -554,6 +563,7 @@ void loop() {
   aoLoop(WiFi.status() == WL_CONNECTED);
   otaLoop();
   connectMqtt();
+  aoLedLoop(WiFi.status() == WL_CONNECTED, mqtt.connected());
   if (mqtt.connected()) mqtt.loop();
   if (donPendingSet) {                    // panelden donanim ayari (ekran, sensor, pin...)
     donPendingSet = false;

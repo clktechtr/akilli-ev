@@ -26,6 +26,8 @@ let calPoints = [];
 // cihazlar
 let devices = [];
 const devCards = new Map();
+const devRows = new Map();
+let detailKey = null, detailCtx = null;
 let presets = [];
 let kinds = [];
 
@@ -134,8 +136,9 @@ async function startApp() {
   $('#acc-api').textContent = API;
   $('#users-card').hidden = !isAdmin();
   $('#sys-card').hidden = !isAdmin();
-  $('#fw-card').hidden = !isAdmin();
-  if (!isAdmin()) $('#pair-card').hidden = true;
+  $('#loader-card').hidden = !isAdmin();
+  $('#log-card').hidden = !isAdmin();
+  $('#st-log').hidden = !isAdmin();
   $('#dev-add-btn').hidden = !isAdmin();
   if (r.homes[0]) { $('#home-name').textContent = r.homes[0].name; $('#nav-home').textContent = r.homes[0].name; }
   showView('home');
@@ -156,9 +159,9 @@ function showView(name) {
   $$('.view').forEach((v) => { v.hidden = v.id !== 'v-' + name; });
   $$('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.view === name));
   if (name === 'home') { loadHistory(); loadStats(); }
-  if (name === 'dev') loadDevices();
+  if (name === 'dev') { if (detailKey) closeDetail(); loadDevices(); }
   if (name === 'prog') loadSchedules();
-  if (name === 'set') { fillSettings(true); if (isAdmin()) { loadUsers(); sysCheck(false, false); fwLoad(); pairLoad(); } }
+  if (name === 'set') { fillSettings(true); if (isAdmin()) { loadUsers(); sysCheck(false, false); if ($('#v-set').dataset.tab === 'gunluk') logLoad(); } }
   window.scrollTo(0, 0);
 }
 
@@ -351,16 +354,31 @@ async function setMode(mode) {
 }
 
 // ------------------------------------------------------------ uyarilar ve bildirimler
+let alertOpen = false;
 function renderAlerts(list) {
   const b = $('#alert-banner');
   b.hidden = list.length === 0;
   b.textContent = '';
+  if (!list.length) return;
+  const one = list.length === 1;
+  const head = el('button', 'al-head');
+  head.type = 'button';
+  head.append(el('span', 'al-ic', '!'),
+    el('span', 'al-sum', one ? list[0].title : list.length + ' uyarı: ' + list.map((a) => a.title).join(', ')));
+  if (!one) head.append(el('span', 'al-chev', alertOpen ? '⌃' : '⌄'));
+  const body = el('div', 'al-body');
   list.forEach((a) => {
+    if (one) { body.append(el('div', 'al', a.body)); return; }
     const row = el('div', 'al');
-    row.append(el('b', '', a.title), el('span', 'muted small', a.body));
-    b.append(row);
+    row.append(el('b', '', a.title), el('span', '', a.body));
+    body.append(row);
   });
+  b.append(head, body);
+  b.classList.toggle('open', one || alertOpen);
+  b.classList.toggle('multi', !one);
+  head.onclick = () => { if (one) return; alertOpen = !alertOpen; renderAlerts(list); };
 }
+
 const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 function b64ToU8(b64) {
   const pad = '='.repeat((4 - (b64.length % 4)) % 4);
@@ -641,20 +659,216 @@ async function loadDevices(lite) {
 
 function renderDevices() {
   const box = $('#dev-list');
+  const entries = [];
+  if (state) entries.push({ key: 'oda' }, { key: 'kombi' });
+  devices.forEach((d) => entries.push({ key: 'd' + d.id, d }));
+  const keys = new Set(entries.map((e) => e.key));
+  for (const [k, r] of devRows) if (!keys.has(k)) { r.root.remove(); devRows.delete(k); }
   const ids = new Set(devices.map((d) => d.id));
-  for (const [id, c] of devCards) {
-    if (!ids.has(id)) { c.root.remove(); devCards.delete(id); }
-  }
-  $('#dev-empty').hidden = devices.length > 0;
-  devices.forEach((d, i) => {
+  for (const [id] of devCards) if (!ids.has(id)) devCards.delete(id);
+  devices.forEach((d) => {
     let c = devCards.get(d.id);
     if (!c) { c = buildDevCard(d); devCards.set(d.id, c); }
-    if (box.children[i] !== c.root) box.insertBefore(c.root, box.children[i] || null);
     updateDevCard(c, d);
   });
+  entries.forEach((e, i) => {
+    let r = devRows.get(e.key);
+    if (!r) { r = buildDevRow(e); devRows.set(e.key, r); }
+    if (box.children[i] !== r.root) box.insertBefore(r.root, box.children[i] || null);
+    updateDevRow(r, e);
+  });
+  if (detailKey && detailKey[0] === 'd' && !ids.has(parseInt(detailKey.slice(1), 10))) closeDetail();
+  renderDetail();
 }
 
 function curDev(id) { return devices.find((x) => x.id === id); }
+
+// ------------------------------------------------------------ cihaz satiri ve cihaz detayi
+const ICONS = {
+  oda: '<path d="M10 4a2 2 0 0 1 4 0v9.2a4 4 0 1 1-4 0z"/>',
+  kombi: '<path d="M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 .2 1.3.9 2 1.7 2C10.5 8 11 5.5 12 3z"/>',
+  switch: '<path d="M9 3v5M15 3v5M7 8h10v4a5 5 0 0 1-10 0zM12 17v4"/>',
+  sensor: '<path d="M4 17l5-6 4 3 7-9"/><path d="M4 21h16"/>',
+};
+const svgIcon = (k) => { const w = el('span', 'dr-ic'); w.innerHTML = '<svg viewBox="0 0 24 24">' + (ICONS[k] || ICONS.switch) + '</svg>'; return w; };
+const fnum = (n, d = 1) => Number(n).toFixed(d).replace('.', ',');
+
+function buildDevRow(e) {
+  const root = el('button', 'devrow');
+  root.type = 'button';
+  const ic = svgIcon(e.key === 'oda' ? 'oda' : e.key === 'kombi' ? 'kombi' : hasSwitch(e.d.kind) ? 'switch' : 'sensor');
+  const mid = el('div', 'dr-mid');
+  const name = el('div', 'dr-name');
+  const sub = el('div', 'dr-sub');
+  mid.append(name, sub);
+  const badge = el('span', 'badge');
+  const chev = el('span', 'dr-chev', '›');
+  root.append(ic, mid, badge, chev);
+  root.onclick = () => openDetail(e.key);
+  return { root, name, sub, badge };
+}
+
+function updateDevRow(r, e) {
+  let online = false, sub = '', name = '', dot = false;
+  if (e.key === 'oda' && state) {
+    const o = state.oda;
+    name = 'Oda ünitesi'; online = o.online;
+    sub = o.t !== null ? fnum(o.t) + ' °C' + (o.h !== null ? ' · Nem %' + Math.round(o.h) : '') + (o.bp !== null ? ' · Pil %' + o.bp : '') : (o.err ? 'Sensör hatası' : 'Ölçüm yok');
+    dot = !!(fwInfo.oda && fwInfo.oda.updateAvailable && fwInfo.oda.online);
+  } else if (e.key === 'kombi' && state) {
+    const k = state.kombi;
+    name = 'Kombi ünitesi'; online = k.online;
+    sub = !k.online ? 'Bağlantı yok' : k.durum === 'ON' ? 'Çalışıyor' : 'Duruyor';
+    dot = !!(fwInfo.kombi && fwInfo.kombi.updateAvailable && fwInfo.kombi.online);
+  } else if (e.d) {
+    const d = e.d;
+    name = d.name; online = d.online;
+    const parts = [];
+    if (hasSwitch(d.kind)) parts.push(d.sw === 'ON' ? 'Açık' : d.sw === 'OFF' ? 'Kapalı' : 'Durum bilinmiyor');
+    if (d.t !== null) parts.push(fnum(d.t) + ' °C');
+    if (d.h !== null) parts.push('Nem %' + Math.round(d.h));
+    if (d.p !== null) parts.push(Math.round(d.p) + ' W');
+    sub = parts.join(' · ') || KIND_LABEL[d.kind];
+    const fr = d.driver === 'native' ? fwInfo['cihaz:' + d.slug] : null;
+    dot = !!(isAdmin() && fr && fr.updateAvailable && fr.online);
+  }
+  r.name.textContent = name;
+  r.sub.textContent = online ? sub : 'Çevrimdışı' + (sub && !/Bağlantı|yok/.test(sub) ? ' · ' + sub : '');
+  r.badge.textContent = online ? 'çevrimiçi' : 'çevrimdışı';
+  r.badge.className = 'badge ' + (online ? 'ok' : 'bad') + (dot ? ' has-dot' : '');
+  r.root.classList.toggle('off', !online);
+}
+
+function kvRow(label) {
+  const row = el('div', 'kv');
+  const v = el('b', '', '--');
+  row.append(el('span', '', label), v);
+  return { row, v };
+}
+
+function hwCard(devKey, label) {
+  const card = el('div', 'card');
+  card.append(el('div', 'label', 'Donanım ayarı'));
+  const mount = el('div', 'hw-box open');
+  card.append(mount);
+  hwOpen(devKey, mount, label);
+  return card;
+}
+
+function fwCard(devKey) {
+  const card = el('div', 'card');
+  card.append(el('div', 'label', 'Cihaz yazılımı'));
+  const kInst = kvRow('Kurulu sürüm'), kAv = kvRow('Sunucudaki sürüm');
+  const msg = el('p', 'small muted');
+  const btn = el('button', 'btn primary', 'Güncelle');
+  btn.onclick = () => { const row = fwInfo[devKey]; if (row) updSend(row); };
+  card.append(kInst.row, kAv.row, msg, btn);
+  return { card, kInst: kInst.v, kAv: kAv.v, msg, btn, key: devKey };
+}
+
+function buildDetail(key, body) {
+  const ctx = { key, rows: {}, fw: null };
+  const adm = isAdmin();
+  if (key === 'oda' || key === 'kombi') {
+    const st = el('div', 'card');
+    st.append(el('div', 'label', 'Durum'));
+    const names = key === 'oda' ? ['Bağlantı', 'Sıcaklık', 'Nem', 'Pil', 'Sensör', 'Son ölçüm'] : ['Bağlantı', 'Röle', 'Son haber'];
+    names.forEach((n) => { const r = kvRow(n); ctx.rows[n] = r; st.append(r.row); });
+    body.append(st);
+    if (key === 'oda') { body.append($('#card-sensor'), $('#card-cal')); if (adm) body.append(hwCard('oda', 'Oda ünitesi')); }
+    else body.append(el('p', 'muted small', 'Oda ünitesinden 5 dakika ölçüm gelmezse kombi güvenlik için kendiliğinden kapanır.'));
+    if (adm) { ctx.fw = fwCard(key); body.append(ctx.fw.card); }
+  } else {
+    const c = devCards.get(parseInt(key.slice(1), 10));
+    if (c) body.append(c.root);
+  }
+  return ctx;
+}
+
+function renderDetail() {
+  if (!detailKey) return;
+  const key = detailKey, ctx = detailCtx;
+  let name = '', online = false;
+  if (key === 'oda' && state) {
+    const o = state.oda; name = 'Oda ünitesi'; online = o.online;
+    const R = ctx.rows;
+    R['Bağlantı'].v.textContent = o.online ? 'Bağlı' : 'Çevrimdışı';
+    R['Sıcaklık'].v.textContent = o.t !== null ? fnum(o.t) + ' °C' : '--';
+    R['Nem'].v.textContent = o.h !== null ? '%' + Math.round(o.h) : '--';
+    R['Pil'].v.textContent = o.bp !== null ? '%' + o.bp + (o.b !== null ? ' · ' + fnum(o.b, 2) + ' V' : '') : 'Prizden çalışıyor';
+    R['Sensör'].v.textContent = o.err ? 'Hata: ölçüm alınamıyor' : (o.sensor ? o.sensor.toUpperCase() : '--');
+    R['Son ölçüm'].v.textContent = o.age === null ? '--' : fmtAge(o.age);
+    $('#lab-iv').hidden = o.bp === null;
+  } else if (key === 'kombi' && state) {
+    const k = state.kombi; name = 'Kombi ünitesi'; online = k.online;
+    const R = ctx.rows;
+    R['Bağlantı'].v.textContent = k.online ? 'Bağlı' : 'Çevrimdışı';
+    R['Röle'].v.textContent = !k.online ? 'Bilinmiyor' : k.durum === 'ON' ? 'Açık (kombi çalışıyor)' : 'Kapalı';
+    R['Son haber'].v.textContent = k.age === undefined || k.age === null ? '--' : fmtAge(k.age);
+  } else if (key[0] === 'd') {
+    const d = curDev(parseInt(key.slice(1), 10));
+    if (d) { name = d.name; online = d.online; }
+  }
+  $('#dd-name').textContent = name;
+  const bd = $('#dd-badge');
+  bd.textContent = online ? 'çevrimiçi' : 'çevrimdışı';
+  bd.className = 'badge ' + (online ? 'ok' : 'bad');
+  $('#dd-rename').hidden = !(isAdmin() && key[0] === 'd');
+  if (ctx && ctx.fw) {
+    const row = fwInfo[ctx.fw.key];
+    const F = ctx.fw;
+    F.kInst.textContent = row && row.installed ? 'v' + row.installed : 'bilinmiyor';
+    F.kAv.textContent = row && row.available ? 'v' + row.available : 'dosya yok';
+    const busy = row && updBusy[row.device] && Date.now() - updBusy[row.device] < 180000 && row.installed !== row.available;
+    const can = !!(row && row.updateAvailable && row.online);
+    F.btn.hidden = !can && !busy;
+    F.btn.disabled = !!busy;
+    F.btn.textContent = busy ? 'Güncelleniyor…' : 'Güncelle v' + (row ? row.available : '');
+    F.msg.textContent = !row ? '' : busy ? 'Cihaz yeni yazılımı indiriyor, bir dakika kadar sürer.'
+      : can ? 'Yeni sürüm var. Güncellerken röle kısa süre kapanabilir.'
+      : !row.online ? 'Cihaz çevrimdışı.' : 'Yazılım güncel.';
+  }
+}
+
+function openDetail(key) {
+  detailKey = key;
+  $('#dev-main').hidden = true;
+  $('#dev-detail').hidden = false;
+  const body = $('#dd-body');
+  body.textContent = '';
+  detailCtx = buildDetail(key, body);
+  renderDetail();
+  window.scrollTo(0, 0);
+}
+
+function closeDetail() {
+  const stash = $('#stash');
+  ['card-sensor', 'card-cal'].forEach((id) => { const c = $('#' + id); if (c) stash.appendChild(c); });
+  detailKey = null; detailCtx = null;
+  $('#dd-body').textContent = '';
+  $('#dev-detail').hidden = true;
+  $('#dev-main').hidden = false;
+}
+
+function askText(title, val) {
+  return new Promise((resolve) => {
+    const dlg = $('#dlg'), inp = $('#dlg-input'), form = dlg.querySelector('form');
+    $('#dlg-title').textContent = title;
+    inp.value = val || '';
+    dlg.hidden = false;
+    setTimeout(() => { inp.focus(); inp.select(); }, 60);
+    const done = (v) => { dlg.hidden = true; form.onsubmit = null; $('#dlg-cancel').onclick = null; resolve(v); };
+    form.onsubmit = (ev) => { ev.preventDefault(); done(inp.value.trim() || null); };
+    $('#dlg-cancel').onclick = () => done(null);
+  });
+}
+
+async function renameDevice(d) {
+  const n = await askText('Cihazın yeni adı', d.name);
+  if (!n || n === d.name) return;
+  try { await api('/api/devices/' + d.id, 'PATCH', { name: n }); toast('Ad değişti'); loadDevices(); } catch (e) { toast(e.message, true); }
+}
+
 
 function buildDevCard(d) {
   const root = el('div', 'card dev');
@@ -732,16 +946,11 @@ function buildDevCard(d) {
       info.hidden = false;
     } catch (e) { toast(e.message, true); }
   };
-  bName.onclick = async () => {
-    const cur = curDev(c.id);
-    const n = prompt('Yeni ad', cur ? cur.name : '');
-    if (!n || !n.trim()) return;
-    try { await api(`/api/devices/${c.id}`, 'PATCH', { name: n.trim() }); loadDevices(); } catch (e) { toast(e.message, true); }
-  };
+  bName.onclick = () => { const cur = curDev(c.id); if (cur) renameDevice(cur); };
   bDel.onclick = async () => {
     const cur = curDev(c.id);
     if (!confirm((cur ? cur.name : 'Bu cihaz') + ' silinsin mi?')) return;
-    try { await api(`/api/devices/${c.id}`, 'DELETE'); toast('Cihaz silindi'); loadDevices(); } catch (e) { toast(e.message, true); }
+    try { await api(`/api/devices/${c.id}`, 'DELETE'); toast('Cihaz silindi'); closeDetail(); loadDevices(); } catch (e) { toast(e.message, true); }
   };
   return c;
 }
@@ -874,14 +1083,40 @@ function updateDriverUi() {
   if (mq) renderPresetFields();
 }
 
-async function openDevForm() {
+async function openDevForm(driver) {
   try { await ensurePresets(); } catch (e) { return toast(e.message, true); }
+  hideAddPanels();
   $('#dev-form').reset();
   $('#dev-new-info').hidden = true;
+  $('#df-driver').value = driver === 'mqtt' ? 'mqtt' : 'native';
   $('#dev-form').hidden = false;
   updateDriverUi();
   $('#df-name').focus();
 }
+
+function hideAddPanels() {
+  ['#dev-add-menu', '#dev-pair-wrap', '#sonoff-card', '#dev-form'].forEach((i) => { $(i).hidden = true; });
+}
+
+async function openLoader() {
+  const w = window.open('', '_blank');
+  try {
+    const r = await api('/api/yukleyici/bilet', 'POST', {});
+    if (w) w.location = r.url; else location.href = r.url;
+  } catch (e) { if (w) w.close(); toast(e.message, true); }
+}
+
+const SN_INFO = {
+  bilinmiyor: 'Modelini öğrenmek için cihazın kutusuna veya üstündeki etikete bak (örn. "Sonoff S26", "Sonoff Basic R2"). eWeLink uygulamasında cihazı açıp Ayarlar > Cihaz bilgisi de modeli gösterir. Modeli bana yazarsan sana uygun kurulumu çıkarırım. Çoğu ESP8266 tabanlı priz ve röle bu sisteme geçirilebilir.',
+  basic: 'ESP8266/8285 çipli. Şebekeden tamamen çıkarıp kapağı aç, 4 pinli sıraya USB-TTL (3,3 V) bağla. Önce "Yükleyiciyi aç" ile Genel cihaz yazılımını yükle, sonra "Röle olarak ekle".',
+  mini: 'ESP8285 çipli, küçük. Pinler lehim noktasıdır (3V3, GND, TX, RX, GPIO0), kablo lehimlemen gerekir. İstersen DIY modu ile Wi-Fi üzerinden de yüklenebilir. İlk deneme için en kolayı Basic.',
+  th: 'ESP8266 çipli, sıcaklık/nem sensörlü. Röle + sensör olarak eklenir. Seri bağlantıyla yükle, ardından "Röle olarak ekle" ve türü "Röle + Sensör" seç.',
+  s26: 'ESP8266 çipli prizler. Kapağı açmak gerekir (vidasız klipsli). Seri bağlantı için 4 pad var. Şebekede asla USB-TTL takma.',
+  pow: 'Güç ölçüm çipi bizim yazılımda desteklenmiyor. Tasmota ile çalışır; "Tasmota, Shelly veya başka MQTT cihazı" seçeneğini kullan.',
+  tuya: 'Çoğunda Tuya özel çipi var, ESP8266 değil. Çipe bağlı olarak Tasmota/ESPHome yüklenebilir. Modeli bana yaz, çipine bakalım.',
+  esp32: 'ESP32 çipli yeni nesiller için bizim yazılım henüz yok. Tasmota32 ile MQTT üzerinden eklenebilir.',
+};
+function updateSonoff() { $('#sn-info').textContent = SN_INFO[$('#sn-model').value] || ''; }
 
 function closeDevForm() { $('#dev-form').hidden = true; }
 
@@ -993,76 +1228,20 @@ async function addUser(ev) {
 
 
 
-// ------------------------------------------------------------ cihaz yazilimi (yonetici)
-let fwBusy = null, fwWatch = null;
-async function fwLoad() {
+// ------------------------------------------------------------ olay gunlugu (yonetici)
+let logLvl = '';
+async function logLoad() {
   if (!isAdmin()) return;
+  const box = $('#log-list');
   try {
-    const r = await api('/api/firmware');
-    const ul = $('#fw-list');
-    ul.textContent = '';
-    r.devices.forEach((d) => {
-      const li = el('li');
-      const left = el('span', '', d.label + ': ' + (d.installed ? 'v' + d.installed : 'sürüm bilinmiyor') +
-        (d.available ? '  (dosya: v' + d.available + ')' : '  (dosya yok)') + (d.online ? '' : '  · çevrimdışı'));
-      li.appendChild(left);
-      const can = d.available && d.online && d.updateAvailable;
-      if (can) {
-        const b = el('button', 'mini', d.updateAvailable ? 'Güncelle' : 'Yükle');
-        b.disabled = !!fwBusy;
-        b.onclick = () => fwSend(d);
-        li.appendChild(b);
-      } else if (d.available && d.installed && !d.updateAvailable) {
-        li.appendChild(el('span', 'muted small', 'güncel'));
-      } else if (d.unknownInstalled) {
-        li.appendChild(el('span', 'muted small', 'eski yazılım: bir kez USB ile yükle'));
-      }
-      if (d.installed && (d.device === 'oda' || d.device === 'kombi' || d.device.startsWith('cihaz:')) && d.device !== 'kombi') {
-        const mount = el('li', 'hw-box');
-        const bh = el('button', 'mini', 'Donanım ayarı');
-        bh.onclick = () => hwOpen(d.device, mount, d.label);
-        li.appendChild(bh);
-        ul.appendChild(li); ul.appendChild(mount);
-      } else ul.appendChild(li);
-      if (d.status && d.status.ageSec < 600 && /hata/.test(d.status.text)) $('#fw-msg').textContent = d.label + ': ' + d.status.text;
+    const r = await api('/api/gunluk?n=300' + (logLvl ? '&seviye=' + logLvl : ''));
+    box.textContent = '';
+    if (!r.lines.length) { box.append(el('p', 'muted small', 'Kayıt yok.')); return; }
+    r.lines.forEach((e) => {
+      const t = new Date(e.ts).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      box.append(el('div', 'log-row ' + e.l, t + '  ' + e.m));
     });
-    if (!r.hasFiles) $('#fw-msg').textContent = 'Henüz yazılım dosyası yok. Sistem güncellemesinden sonra burada görünür.';
-    return r;
-  } catch (e) { $('#fw-msg').textContent = e.message; }
-}
-
-async function fwSend(d) {
-  const warn = d.device === 'kombi' ? '\n\nKombi ünitesi güncellenirken röle kısa süre KAPANIR (bir dakikadan az).'
-    : d.device.startsWith('cihaz:') ? '\n\nGüncellenirken röle kısa süre KAPANIR.'
-    : d.sleepy ? '\n\nPilli cihaz uyuyor: bir sonraki uyanışta (en fazla birkaç dakika) güncellenir, pil biraz harcanır.' : '';
-  if (!confirm(d.label + ' güncellensin mi? (v' + (d.installed || '?') + ' → v' + d.available + ')' + warn)) return;
-  const msg = $('#fw-msg');
-  fwBusy = d.device;
-  try {
-    await api('/api/firmware/update', 'POST', { device: d.device, force: d.unknownInstalled });
-  } catch (e) { fwBusy = null; msg.textContent = e.message; toast(e.message, true); return; }
-  msg.textContent = d.label + (d.sleepy ? ' için komut bırakıldı; cihaz uyanınca indirecek (birkaç dakika sürebilir)...' : ' için komut gönderildi, indiriliyor...');
-  const t0 = Date.now();
-  clearInterval(fwWatch);
-  fwWatch = setInterval(async () => {
-    const r = await fwLoad();
-    const row = r && r.devices.find((x) => x.device === d.device);
-    if (row && row.installed === d.available && row.online) {
-      clearInterval(fwWatch); fwBusy = null;
-      msg.textContent = d.label + ' güncellendi (v' + row.installed + ').';
-      toast('Güncellendi'); fwLoad();
-    } else if (row && row.status && row.status.ageSec < 120 && /hata/.test(row.status.text)) {
-      clearInterval(fwWatch); fwBusy = null;
-      msg.textContent = d.label + ': ' + row.status.text;
-      toast('Güncelleme başarısız', true); fwLoad();
-    } else if (Date.now() - t0 > (d.sleepy ? 25 : 3) * 60 * 1000) {
-      clearInterval(fwWatch); fwBusy = null;
-      msg.textContent = 'Beklenen sürüm görünmedi. Cihaz yeniden başlamış olabilir; "Yenile"ye bas.';
-      fwLoad();
-    } else if (row && row.status) {
-      msg.textContent = d.label + ': ' + row.status.text + '...';
-    }
-  }, 4000);
+  } catch (e) { box.textContent = e.message; }
 }
 
 // ------------------------------------------------------------ sistem guncelleme (yonetici)
@@ -1625,10 +1804,11 @@ function bind() {
     $('#v-set').dataset.tab = t;
     $$('#set-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.st === t));
     try { localStorage.setItem('set-tab', t); } catch { /* yok say */ }
+    if (t === 'gunluk') logLoad();
   };
   $$('#set-tabs button').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.st)));
-  let st0 = 'termostat'; try { st0 = localStorage.getItem('set-tab') || st0; } catch { /* yok say */ }
-  setTab($('#set-tabs [data-st="' + st0 + '"]') ? st0 : 'termostat');
+  let st0 = 'hesap'; try { st0 = localStorage.getItem('set-tab') || st0; } catch { /* yok say */ }
+  setTab(st0 !== 'gunluk' && $('#set-tabs [data-st="' + st0 + '"]') ? st0 : 'hesap');
   const camCols = (c) => {
     $('#cam-grid').dataset.cols = c;
     $$('#cam-cols button').forEach((b) => b.classList.toggle('on', b.dataset.c === String(c)));
@@ -1636,7 +1816,6 @@ function bind() {
   };
   $$('#cam-cols button').forEach((b) => b.addEventListener('click', () => camCols(b.dataset.c)));
   try { const c0 = localStorage.getItem('cam-cols'); if (c0) camCols(c0); } catch { /* yok say */ }
-  $('#fw-refresh').addEventListener('click', fwLoad);
   $('#pair-open').addEventListener('click', () => pairSet(true));
   $('#pair-close').addEventListener('click', () => pairSet(false));
   $('#sys-apply').addEventListener('click', sysApply);
@@ -1672,7 +1851,32 @@ function bind() {
   $('#cal-apply2').addEventListener('click', calApply2);
   $('#logout').addEventListener('click', () => logout(false));
 
-  $('#dev-add-btn').addEventListener('click', openDevForm);
+  $('#dev-add-btn').addEventListener('click', () => { hideAddPanels(); $('#dev-add-menu').hidden = false; });
+  $('#dev-add-close').addEventListener('click', hideAddPanels);
+  $$('#dev-add-menu .choice').forEach((b) => b.addEventListener('click', () => {
+    const w = b.dataset.add;
+    if (w === 'native' || w === 'mqtt') return openDevForm(w);
+    hideAddPanels();
+    if (w === 'temel') { const wrap = $('#dev-pair-wrap'); wrap.appendChild($('#pair-card')); wrap.hidden = false; $('#pair-card').hidden = false; pairLoad(); }
+    if (w === 'bos') openLoader();
+    if (w === 'sonoff') { $('#sonoff-card').hidden = false; updateSonoff(); }
+  }));
+  $('#sn-model').addEventListener('change', updateSonoff);
+  $('#sn-loader').addEventListener('click', openLoader);
+  $('#sn-add').addEventListener('click', async () => { await openDevForm('native'); $('#df-kind').value = $('#sn-model').value === 'th' ? 'switch_sensor' : 'switch'; });
+  $('#loader-open').addEventListener('click', openLoader);
+  $('#dd-back').addEventListener('click', closeDetail);
+  $('#dd-rename').addEventListener('click', () => { const d = detailKey && detailKey[0] === 'd' && curDev(parseInt(detailKey.slice(1), 10)); if (d) renameDevice(d); });
+  $('#log-refresh').addEventListener('click', logLoad);
+  $('#log-clear').addEventListener('click', async () => { if (!confirm('Günlük temizlensin mi?')) return; try { await api('/api/gunluk', 'DELETE'); logLoad(); } catch (e) { toast(e.message, true); } });
+  $('#log-copy').addEventListener('click', () => {
+    const t = $$('#log-list .log-row').map((r) => r.textContent).join('\n');
+    (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Kopyalandı'), () => toast('Kopyalanamadı', true));
+  });
+  $$('#log-lvl button').forEach((b) => b.addEventListener('click', () => { logLvl = b.dataset.l; $$('#log-lvl button').forEach((x) => x.classList.toggle('on', x === b)); logLoad(); }));
+  const foldNav = (on) => { document.body.classList.toggle('nav-min', on); try { localStorage.setItem('nav-min', on ? '1' : ''); } catch { /* yok say */ } };
+  try { foldNav(!!localStorage.getItem('nav-min')); } catch { /* yok say */ }
+  $('#nav-fold').addEventListener('click', () => foldNav(!document.body.classList.contains('nav-min')));
   $('#df-cancel').addEventListener('click', closeDevForm);
   $('#df-driver').addEventListener('change', updateDriverUi);
   $('#df-preset').addEventListener('change', renderPresetFields);

@@ -272,6 +272,7 @@ static void aoHandleRoot() {
   if (ssids.length()) f.replace("<input name='ssid'", "<input list='ag' name='ssid'");
   b += f + ssids;
   b += aoField("Wi-Fi sifresi", "pass", "", "password", cfg.ssid[0] ? "Bos birakirsan eskisi korunur (ag adini degistirdiysen bos = sifresiz ag)" : "");
+  b += "<label style='display:flex;gap:8px;align-items:center;margin-top:8px'><input type='checkbox' style='width:auto' onclick=\"document.getElementsByName('pass')[0].type=this.checked?'text':'password'\"> Sifreyi goster</label>";
   b += "<div class='b'>Sunucu adresi ve MQTT parolasi <b>yazilmaz</b>: cihaz Wi-Fi'a baglaninca sunucuyu kendisi bulur. Panelde <b>Ayarlar &gt; Cihaz eslestirme</b> bolumunden <b>Eslestirmeyi ac</b> dugmesine basman yeterli.</div>";
   b += "<details style='margin-top:14px'><summary>Gelismis (elle sunucu bilgisi)</summary>";
   b += aoField("Sunucu adresi (TX6 / MQTT)", "host", cfg.host, "text", "Bos birakirsan cihaz kendisi bulur. ornek 192.168.9.230");
@@ -370,16 +371,44 @@ static void aoPortalStop() {
 }
 
 // Wi-Fi'ye baglanmayi baslatir (yapilandirilmamissa baslatmaz). Taslak 10 sn'de bir cagirir.
+// Baglanti denemesi en az 25 sn arayla yenilenir: router ilk baglantida 10 sn'den uzun surebilir, daha sik
+// WiFi.begin() cagirmak surmekte olan baglanmayi her seferinde sifirlar ("tekrar tekrar reset" sorunu).
 static void aoWifiBegin() {
   if (!cfg.ssid[0]) return;
+  static unsigned long lastBegin = 0;
+  unsigned long n = millis();
+  if (lastBegin && n - lastBegin < 25000UL) return;
+  lastBegin = n ? n : 1;
   WiFi.mode(aoPortal ? WIFI_AP_STA : WIFI_STA);
   WiFi.begin(cfg.ssid, cfg.pass);
+}
+
+// ---- durum LED'i: yavas yanip sonme = kurulum agi, cok hizli = Wi-Fi'a baglaniyor,
+//      cift kisa yanip sonme = Wi-Fi var ama sunucuya baglanamadi / eslesme bekliyor, bagliyken 3 sn'de bir kisa nabiz
+static int aoLedPin = -1; static bool aoLedLow = true;
+static void aoLedSet(int pin, bool low) {
+  aoLedPin = (pin >= 0 && pin <= 16 && !(pin >= 6 && pin <= 11)) ? pin : -1; aoLedLow = low;
+  if (aoLedPin >= 0) { pinMode(aoLedPin, OUTPUT); digitalWrite(aoLedPin, aoLedLow ? HIGH : LOW); }
+}
+static void aoLedLoop(bool wifiUp, bool mqttUp, bool idleOn = false) {
+  if (aoLedPin < 0) return;
+  unsigned long n = millis(); bool on;
+  if (aoPortal) on = ((n / 500) % 2) == 0;
+  else if (!wifiUp) on = ((n / 100) % 2) == 0;
+  else if (!mqttUp) { unsigned long t = n % 1600; on = (t < 120) || (t > 300 && t < 420); }
+  else on = idleOn ? true : ((n % 3000) < 60);
+  digitalWrite(aoLedPin, (on ^ aoLedLow) ? HIGH : LOW);
 }
 
 static void aoBegin() {
   uint32_t id = ESP.getChipId();
   String up = AO_TYPE; up.toUpperCase();
   snprintf(aoApName, sizeof(aoApName), "AkilliEv-%s-%04X", up.c_str(), (unsigned)(id & 0xFFFF));
+  WiFi.persistent(false);                 // her acilista flash'a Wi-Fi yazma (aşınma ve bozulma riski)
+  WiFi.setAutoReconnect(true);
+#ifndef AO_PIL
+  WiFi.setSleepMode(WIFI_NONE_SLEEP);     // prizli cihaz: modem uykusu kapali, baglanti daha kararli
+#endif
   aoDefaults();
   bool fs = LittleFS.begin();
   bool had = fs && aoLoad();
@@ -515,8 +544,10 @@ static bool aoOptChoiceOk(const AoOpt& o, const char* v) {
 
 // donus: 1 = kaydedildi (yeniden baslatilmali), 0 = degisiklik yok, -1 = hata (durum konusuna yazilir)
 static int aoCfgCommand(PubSubClient& m, const char* topicDurum, const char* topicKomut, const char* kv) {
+  // bos mesaj = saklanan komutun silinmesinin yankisi: hicbir sey yapma (yoksa sil-yanki dongusu baglantiyi bogar)
+  if (!kv || !*kv) return 0;
   if (m.connected()) m.publish(topicKomut, "", true);            // saklanan komutu sil: dongu olmasin
-  if (!aoOptN || !kv || !*kv) { m.publish(topicDurum, "hata: bos komut"); return -1; }
+  if (!aoOptN) { m.publish(topicDurum, "hata: bos komut"); return -1; }
   static char nv[AO_OPT_MAX][20];
   bool seen[AO_OPT_MAX]; memset(seen, 0, sizeof(seen));
   const char* p = kv;
@@ -551,6 +582,7 @@ static int aoCfgCommand(PubSubClient& m, const char* topicDurum, const char* top
 // donus: 0 = atlandi/guncel, -1 = hata (cihaz calismaya devam eder), basariliysa yeniden baslar
 static char aoFwVerReq[24] = "";
 static int aoFwCommand(PubSubClient& m, const char* topicStatus, const char* payload, void (*safeState)()) {
+  if (!payload || !*payload) return 0;      // bos mesaj = saklanan komutun silinme yankisi
   char url[160], ver[24] = "";
   if (!aoJsonStr(payload, "url", url, sizeof(url))) { m.publish(topicStatus, "hata: url yok"); return -1; }
   aoJsonStr(payload, "ver", ver, sizeof(ver));

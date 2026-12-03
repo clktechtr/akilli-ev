@@ -111,6 +111,22 @@ class AoEkran {
     gecmis[ix] = t; ix = (ix + 1) % AO_EK_N; if (sayi < AO_EK_N) sayi++;
   }
 
+  // Sunucunun sakladigi son 8 saatlik gecmis ("20.1,20.3,,,21.0": bos = o sirada cihaz kapaliydi, en eski basta).
+  // Yalnizca cihaz yeni acildiysa (kendi verisi yokken) uygulanir; eksik noktalar bos kalir.
+  void gecmisYukle(const char* csv) {
+    if (!var || grafikYok || sayi > 1 || !csv || !*csv) return;
+    float tmp[AO_EK_N]; int n = 0;
+    const char* p = csv;
+    while (n < AO_EK_N) {
+      const char* e = strchr(p, ','); size_t l = e ? (size_t)(e - p) : strlen(p);
+      tmp[n++] = l ? (float)atof(p) : NAN;
+      if (!e) break; p = e + 1;
+    }
+    int bos = AO_EK_N - n;                                     // eksikse bastan bos birak
+    for (int i = 0; i < AO_EK_N; i++) gecmis[i] = (i < bos) ? NAN : tmp[i - bos];
+    ix = 0; sayi = AO_EK_N; sonOrnek = millis();
+  }
+
   // kurulum modu: baglanilacak ag bilgisi
   void kurulum(bool wifiSorunu, const char* ap, const char* sifre) {
     if (!var) return;
@@ -309,9 +325,11 @@ class AoEkran {
     int y0 = sf.h + 2, y1 = h - 1, gh = y1 - y0;
     if (gh < 8) return;
     d->drawFrame(0, y0, w, gh + 1);
-    if (sayi < 2) { d->setFont(AO_YAZI[3].f); d->drawStr(3, y0 + gh / 2 + 3, "veri toplaniyor"); return; }
+    int gecerli = 0;
+    for (uint8_t i = 0; i < sayi; i++) if (!isnan(gecmis[i])) gecerli++;
+    if (gecerli < 2) { d->setFont(AO_YAZI[3].f); d->drawStr(3, y0 + gh / 2 + 3, "veri toplaniyor"); return; }
     float mn = 1000, mx = -1000;
-    for (uint8_t i = 0; i < sayi; i++) { float t = gecmis[i]; if (t < mn) mn = t; if (t > mx) mx = t; }
+    for (uint8_t i = 0; i < sayi; i++) { float t = gecmis[i]; if (isnan(t)) continue; if (t < mn) mn = t; if (t > mx) mx = t; }
     if (v.hedef < mn) mn = v.hedef;
     if (v.hedef > mx) mx = v.hedef;
     if (mx - mn < 2.0f) { float o = (2.0f - (mx - mn)) / 2; mn -= o; mx += o; }
@@ -319,8 +337,9 @@ class AoEkran {
     for (uint8_t i = 0; i < sayi; i++) {
       uint8_t k = (sayi < AO_EK_N) ? i : (ix + i) % AO_EK_N;
       int x = 1 + (int)((long)i * (w - 3) / (sayi - 1 > 0 ? sayi - 1 : 1));
+      if (isnan(gecmis[k])) { px = -1; continue; }              // bos: cizgi kopar (cihaz kapaliydi)
       int y = y1 - 1 - (int)((gecmis[k] - mn) * (gh - 3) / (mx - mn));
-      if (px >= 0) d->drawLine(px, py, x, y);
+      if (px >= 0) d->drawLine(px, py, x, y); else d->drawPixel(x, y);
       px = x; py = y;
     }
     int hy = y1 - 1 - (int)((v.hedef - mn) * (gh - 3) / (mx - mn));

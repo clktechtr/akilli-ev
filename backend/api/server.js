@@ -37,6 +37,8 @@ const webpush = require('web-push');
 const updater = require('./updater');
 const firmware = require('./firmware');
 const eslestir = require('./eslestir');
+const gunluk = require('./gunluk');
+gunluk.hook();
 
 // ---------------------------------------------------------------- ayarlar
 const PORT = parseInt(process.env.PORT || '3000', 10);
@@ -248,7 +250,9 @@ client.on('message', (topic, buf) => {
   const prefix = topic.slice(0, i);
   const sub = topic.slice(i + 1);
   const s = st(prefix);
+  const prevVal = s.topics[sub] ? s.topics[sub].v : undefined;
   s.topics[sub] = { v: payload, ts: Date.now() };
+  if (prevVal !== payload && /(^|\/)(online|fwdurum|kurdurum|donanimdurum)$/.test(sub) && payload) console.log(`[olay] ${sub}: ${payload}`);
   if (sub.startsWith('cihaz/')) handleNativeTopic(prefix, sub, payload); // kendi cihazlarimiz
 
   const home = homesByPrefix.get(prefix);
@@ -1338,6 +1342,8 @@ function createNativeDevice(home, name, kind) {
 firmware.register(app, { auth, adminOnly, wrap, httpErr, st, homeOf, pub, nativeDevList, createNativeDevice, mqttClient: client });
 eslestir.register(app, { auth, adminOnly, wrap, httpErr, root: process.env.APP_ROOT ? require('path').resolve(process.env.APP_ROOT) : require('path').resolve(__dirname, '..', '..'), port: PORT, mqttPort: parseInt(process.env.MQTT_DEVICE_PORT || '1883', 10) });
 
+gunluk.register(app, { auth, adminOnly, wrap, panelDir: PANEL_DIR });
+
 app.use('/api', (req, res) => res.status(404).json({ error: 'Bulunamadı' }));
 
 // Panel dosyalarini bu sunucudan da sun (Docker'siz kurulumlar icin: TX6/Termux). PANEL_DIR bos ise kapali.
@@ -1377,6 +1383,25 @@ setInterval(() => {
 }, 6 * 3600 * 1000).unref();
 
 // ---------------------------------------------------------------- baslat
+// Oda unitesi ekranindaki grafik icin son 8 saatin 5 dakikalik ortalamalari (bos = o zaman cihaz kapaliydi).
+// Cihaz yeniden acilinca bu saklanan mesaji okuyup grafigi eski verilerle doldurur.
+function publishOdaGecmis() {
+  if (!client.connected) return;
+  for (const home of homesByPrefix.values()) {
+    try {
+      const now = Math.floor(Date.now() / 1000);
+      const cur = Math.floor(now / 300);
+      const rows = q.history.all(300, 300, home.id, (cur - 96) * 300);
+      const byslot = new Map(rows.map((r) => [Math.floor(r.ts / 300), r.t]));
+      const vals = [];
+      for (let i = 95; i >= 0; i--) { const t = byslot.get(cur - i); vals.push(t === null || t === undefined ? '' : t.toFixed(1)); }
+      pub(home.prefix, 'oda/gecmis', vals.join(','), true);
+    } catch (e) { console.error('[gecmis]', e.message); }
+  }
+}
+client.on('connect', () => setTimeout(publishOdaGecmis, 3000).unref());
+setInterval(publishOdaGecmis, 5 * 60 * 1000).unref();
+
 const server = app.listen(PORT, () => console.log(`[api] http://0.0.0.0:${PORT}  (ev: ${HOME_PREFIX}, saat dilimi: ${HOME_TZ})`));
 
 function shutdown() {

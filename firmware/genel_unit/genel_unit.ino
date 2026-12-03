@@ -15,7 +15,7 @@
   MQTT konulari (ev1 = ev kodu, kod = cihaz kodu): ev1/cihaz/kod/{komut,durum,olcum,online,bilgi,fw,fwdurum}
     komut <- "ON"/"OFF"/"TOGGLE"     durum -> "ON"/"OFF" (retained)     olcum -> {"t":23.4,"h":45.1}
 */
-#define AO_FW_VERSION   "2.3.0"
+#define AO_FW_VERSION   "2.4.0"
 #define AO_TYPE         "cihaz"
 #define AO_DEFAULT_ID   "priz1"
 #define AO_DEFAULT_USER "cihaz"
@@ -213,8 +213,7 @@ static void ledLoop() {
   unsigned long now = millis();
   if (now - lastLed < 100) return;
   lastLed = now;
-  bool on = aoPortalOn() ? ((now / 120) % 2) == 0 : (!mqtt.connected() ? ((now / 500) % 2) == 0 : relayOn);
-  digitalWrite(pLed, (on ^ ledLow) ? HIGH : LOW);
+  aoLedLoop(WiFi.status() == WL_CONNECTED, mqtt.connected(), relayOn);   // bagliyken LED role durumunu gosterir
 }
 
 // ---------------------------------------------------------------- ekran
@@ -290,7 +289,7 @@ void setup() {
   if (pRelay >= 0) { digitalWrite(pRelay, (relayBootOn ^ relayLow) ? HIGH : LOW); pinMode(pRelay, OUTPUT); setRelay(relayBootOn); }
   if (pBtn >= 0) pinMode(pBtn, INPUT_PULLUP);
   if (pSw >= 0) pinMode(pSw, INPUT_PULLUP);
-  if (pLed >= 0) pinMode(pLed, OUTPUT);
+  aoLedSet(pLed, ledLow);
   sensorBegin();
   if (dispKind) {
     Wire.begin(pSda, pScl);
