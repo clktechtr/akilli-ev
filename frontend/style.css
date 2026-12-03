@@ -511,3 +511,11 @@ main { padding-top: 2px; }
 @media (max-width: 899px) { .nav-fold { display: none; } }
 [hidden] { display: none !important; }
 .view-in { display: grid; gap: 10px; align-content: start; }
+.srv-rows .kv { display: flex; justify-content: space-between; gap: 14px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.srv-rows .kv:last-child { border-bottom: 0; }
+.srv-rows .kv span { color: var(--muted); flex: none; }
+.srv-rows .kv b { text-align: right; font-weight: 600; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.srv-warn { color: var(--bad); }
+#log-card .row.between { flex-wrap: wrap; gap: 8px; }
+#log-lvl { max-width: 100%; overflow-x: auto; }
+#log-lvl button { white-space: nowrap; }

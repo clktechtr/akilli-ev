@@ -2,7 +2,8 @@
 'use strict';
 
 const API = String((window.APP_CONFIG && window.APP_CONFIG.API_URL) || '').replace(/\/$/, '');
-const $ = (s, r = document) => r.querySelector(s);
+const NOEL = document.createElement('div');
+const $ = (s, r = document) => r.querySelector(s) || NOEL;   // olmayan oge ozelliklerinde hata vermesin
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const DAY_NAMES = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
 const KIND_LABEL = { switch: 'Röle / Priz', sensor: 'Sensör', switch_sensor: 'Röle + Sensör' };
@@ -138,6 +139,7 @@ async function startApp() {
   $('#sys-card').hidden = !isAdmin();
   $('#loader-card').hidden = !isAdmin();
   $('#log-card').hidden = !isAdmin();
+  $('#srv-card').hidden = !isAdmin();
   $('#st-log').hidden = !isAdmin();
   $('#dev-add-btn').hidden = !isAdmin();
   if (r.homes[0]) { $('#home-name').textContent = r.homes[0].name; $('#nav-home').textContent = r.homes[0].name; }
@@ -161,7 +163,7 @@ function showView(name) {
   if (name === 'home') { loadHistory(); loadStats(); }
   if (name === 'dev') { if (detailKey) closeDetail(); loadDevices(); }
   if (name === 'prog') loadSchedules();
-  if (name === 'set') { fillSettings(true); if (isAdmin()) { loadUsers(); sysCheck(false, false); if ($('#v-set').dataset.tab === 'gunluk') logLoad(); } }
+  if (name === 'set') { fillSettings(true); if (isAdmin()) { loadUsers(); sysCheck(false, false); if ($('#v-set').dataset.tab === 'gunluk') logLoad(); if ($('#v-set').dataset.tab === 'sistem') srvLoad(); } }
   window.scrollTo(0, 0);
 }
 
@@ -180,12 +182,15 @@ async function poll() {
     if (currentView === 'dev') loadDevices();
     else if (currentView === 'home' && wHasDevs() && !wEditing) loadDevices(true);
     else if (isAdmin() && Date.now() - (poll.lastChk || 0) > 60000) { poll.lastChk = Date.now(); fwRefresh().then(newDevLoad); }   // sekme noktasi icin
+    pollFail = 0;
   } catch (e) {
     const c = $('#conn');
     c.textContent = e.message;
     c.className = 'conn bad';
+    if (++pollFail >= 2) renderAlerts([{ title: 'Sunucuya ulaşılamıyor', body: 'TX6 kapalı, Wi-Fi\'sız veya sunucu durmuş olabilir. Telefonun ev Wi-Fi\'ında olduğunu kontrol et; TX6 ışığı yanıyorsa birkaç dakika bekle.' }]);
   }
 }
+let pollFail = 0;
 
 function setBadge(id, text, cls) {
   const b = $(id);
@@ -247,7 +252,9 @@ function render() {
   $$('#seg-mode button').forEach((b) => b.classList.toggle('on', b.dataset.mode === s.ayar.mode));
 
   renderAway(s.away);
-  renderAlerts(s.alerts || []);
+  const al = (s.alerts || []).slice();
+  if (isAdmin() && s.zaman && Math.abs(s.zaman - Date.now()) > 5 * 60 * 1000) al.push({ title: 'Sunucu saati yanlış', body: 'TX6 saati telefonla ' + Math.round(Math.abs(s.zaman - Date.now()) / 60000) + ' dakika farklı. Program ve grafik saatleri şaşar; TX6 ayarlarından tarih ve saati otomatik yap.' });
+  renderAlerts(al);
   $('#cal-raw').textContent = s.oda.raw !== null ? s.oda.raw.toFixed(2) + ' °C' : '--';
   $('#cal-cur').textContent = s.oda.t !== null ? s.oda.t.toFixed(2) + ' °C' : '--';
   fillSettings(false);
@@ -453,7 +460,7 @@ async function loadAlertPrefs() {
 }
 
 // ------------------------------------------------------------ tatil modu ve istatistik
-function fmtDur(min) {
+function fmtUp(min) {
   const h = Math.floor(min / 60), m = min % 60;
   return h > 0 ? h + ' sa ' + (m ? m + ' dk' : '') : m + ' dk';
 }
@@ -488,11 +495,11 @@ async function loadStats() {
   try {
     const r = await api('/api/stats?days=' + statsDays);
     const max = Math.max(60, ...r.stats.map((d) => d.heatMin));
-    $('#stats-total').textContent = 'Toplam ' + fmtDur(r.totalHeatMin) + ' · günlük ortalama ' + fmtDur(Math.round(r.totalHeatMin / r.stats.length));
+    $('#stats-total').textContent = 'Toplam ' + fmtUp(r.totalHeatMin) + ' · günlük ortalama ' + fmtUp(Math.round(r.totalHeatMin / r.stats.length));
     const pad = (n) => String(n).padStart(2, '0'), nw = new Date();
     const today = nw.getFullYear() + '-' + pad(nw.getMonth() + 1) + '-' + pad(nw.getDate());
     const td = r.stats.find((d) => d.date === today);
-    $('#t-heat').textContent = td ? fmtDur(td.heatMin) : '--';
+    $('#t-heat').textContent = td ? fmtUp(td.heatMin) : '--';
     const list = $('#stats-list');
     list.textContent = '';
     r.stats.forEach((d) => {
@@ -503,7 +510,7 @@ async function loadStats() {
       const fill = document.createElement('i');
       fill.style.width = Math.round((d.heatMin / max) * 100) + '%';
       bar.append(fill);
-      row.append(bar, el('span', 'stat-val', fmtDur(d.heatMin) + (d.avgT !== null ? ' · ' + d.avgT.toFixed(1).replace('.', ',') + '°' : '')));
+      row.append(bar, el('span', 'stat-val', fmtUp(d.heatMin) + (d.avgT !== null ? ' · ' + d.avgT.toFixed(1).replace('.', ',') + '°' : '')));
       list.append(row);
     });
   } catch (e) { /* sessizce yoksay */ }
@@ -960,7 +967,7 @@ function updateDevCard(c, d) {
     const t = d.timer;
     if (t) {
       const left = Math.max(0, Math.ceil((t.at - Date.now()) / 60000));
-      c.tmInfo.textContent = 'Zamanlayıcı: ' + (left <= 1 ? '1 dakikadan az' : fmtDur(left)) + ' sonra ' + (t.action === 'OFF' ? 'kapanacak' : 'açılacak');
+      c.tmInfo.textContent = 'Zamanlayıcı: ' + (left <= 1 ? '1 dakikadan az' : fmtUp(left)) + ' sonra ' + (t.action === 'OFF' ? 'kapanacak' : 'açılacak');
     } else {
       c.tmInfo.textContent = 'Zamanlayıcı:';
     }
@@ -1228,18 +1235,53 @@ async function addUser(ev) {
 
 
 
+// ------------------------------------------------------------ sunucu durumu (yonetici)
+let srvTimer = null;
+const srvDur = (sec) => { const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60); return (d ? d + ' gün ' : '') + (h || d ? h + ' sa ' : '') + m + ' dk'; };
+const fmtMB = (b) => b >= 1073741824 ? (b / 1073741824).toFixed(1).replace('.', ',') + ' GB' : Math.round(b / 1048576) + ' MB';
+async function srvLoad() {
+  if (!isAdmin() || $('#v-set').hidden || $('#v-set').dataset.tab !== 'sistem') { clearInterval(srvTimer); srvTimer = null; return; }
+  const box = $('#srv-rows');
+  try {
+    const r = await api('/api/sistem');
+    const diff = Math.round((r.zaman - Date.now()) / 1000);
+    const warn = (b) => (b ? ' ⚠' : '');
+    const rows = [
+      ['TX6', 'Açık, ' + srvDur(r.uptimeSistem) + ' önce açıldı'],
+      ['Sunucu yazılımı', 'Çalışıyor, ' + srvDur(r.uptimeSunucu)],
+      ['MQTT aracısı', r.mqtt ? 'Bağlı' : 'Kapalı ⚠'],
+      ['İşlemci', r.cpu === null ? 'okunamadı' : '%' + r.cpu + (r.cekirdek ? ' · ' + r.cekirdek + ' çekirdek' : '') + warn(r.cpu >= 90)],
+      ['Yük ortalaması', r.yuk.join(' · ')],
+      ['Sıcaklık', r.sicaklik === null ? 'okunamadı' : r.sicaklik.toFixed(0) + ' °C' + warn(r.sicaklik >= 80)],
+      ['Bellek', fmtMB(r.bellek.total - r.bellek.avail) + ' / ' + fmtMB(r.bellek.total) + ' kullanılıyor' + warn(r.bellek.avail / r.bellek.total < 0.08)],
+      ['Depolama', r.disk ? fmtMB(r.disk.free) + ' boş / ' + fmtMB(r.disk.total) + warn(r.disk.free / r.disk.total < 0.08) : 'okunamadı'],
+      ['Veritabanı', r.db === null ? '-' : fmtMB(r.db)],
+      ['Sunucu saati', new Date(r.zaman).toLocaleString('tr-TR') + (r.tz ? ' (' + r.tz + ')' : '') + (Math.abs(diff) > 300 ? ' ⚠ telefondan ' + Math.round(Math.abs(diff) / 60) + ' dk farklı' : '')],
+      ['Yazılım', 'Node ' + r.node.replace('v', '') + ' · ' + r.platform],
+    ];
+    box.textContent = '';
+    rows.forEach(([k, v]) => { const row = el('div', 'kv'); row.append(el('span', '', k), el('b', v.includes('⚠') ? 'srv-warn' : '', v)); box.append(row); });
+    $('#srv-badge').textContent = 'açık'; $('#srv-badge').className = 'badge ok';
+    $('#srv-note').textContent = 'Her 5 saniyede yenilenir. TX6 kapanırsa bu sayfa açılmaz; ana sayfanın üstünde "Sunucuya ulaşılamıyor" uyarısı çıkar.';
+  } catch (e) {
+    $('#srv-badge').textContent = 'ulaşılamıyor'; $('#srv-badge').className = 'badge bad';
+    $('#srv-note').textContent = e.message;
+  }
+  if (!srvTimer) srvTimer = setInterval(srvLoad, 5000);
+}
+
 // ------------------------------------------------------------ olay gunlugu (yonetici)
 let logLvl = '';
 async function logLoad() {
   if (!isAdmin()) return;
   const box = $('#log-list');
   try {
-    const r = await api('/api/gunluk?n=300' + (logLvl ? '&seviye=' + logLvl : ''));
+    const r = await api('/api/gunluk?n=300' + (logLvl[0] === '@' ? '&kaynak=' + logLvl.slice(1) : logLvl ? '&seviye=' + logLvl : ''));
     box.textContent = '';
-    if (!r.lines.length) { box.append(el('p', 'muted small', 'Kayıt yok.')); return; }
+    if (!r.lines.length) { box.append(el('p', 'muted small', r.yok ? 'Bu kayıt dosyası bu kurulumda yok.' : 'Kayıt yok.')); return; }
     r.lines.forEach((e) => {
       const t = new Date(e.ts).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
-      box.append(el('div', 'log-row ' + e.l, t + '  ' + e.m));
+      box.append(el('div', 'log-row ' + e.l, (e.ts ? t + '  ' : '') + e.m));
     });
   } catch (e) { box.textContent = e.message; }
 }
@@ -1805,6 +1847,7 @@ function bind() {
     $$('#set-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.st === t));
     try { localStorage.setItem('set-tab', t); } catch { /* yok say */ }
     if (t === 'gunluk') logLoad();
+    if (t === 'sistem') srvLoad();
   };
   $$('#set-tabs button').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.st)));
   let st0 = 'hesap'; try { st0 = localStorage.getItem('set-tab') || st0; } catch { /* yok say */ }

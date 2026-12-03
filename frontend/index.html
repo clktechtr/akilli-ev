@@ -329,6 +329,12 @@
         <button class="btn danger" id="logout">Çıkış yap</button>
       </div>
 
+      <div class="card" id="srv-card" hidden data-st="sistem">
+        <div class="row between"><div class="label" style="margin:0">Sunucu durumu (TX6)</div><span class="badge ok" id="srv-badge">açık</span></div>
+        <div id="srv-rows" class="srv-rows"></div>
+        <p class="muted small" id="srv-note"></p>
+      </div>
+
       <div class="card" id="sys-card" hidden data-st="sistem">
         <div class="label">Sistem güncelleme</div>
         <div class="kv"><span>Kurulu sürüm</span><b id="sys-ver">-</b></div>
@@ -350,7 +356,7 @@
 
       <div class="card" id="log-card" hidden data-st="gunluk">
         <div class="row between"><div class="label" style="margin:0">Olay günlüğü</div>
-          <div class="seg" id="log-lvl"><button data-l="" class="on">Hepsi</button><button data-l="hata">Hata</button></div></div>
+          <div class="seg" id="log-lvl"><button data-l="" class="on">Olaylar</button><button data-l="hata">Hata</button><button data-l="@mosquitto">Bağlantılar</button><button data-l="@api">Sunucu</button></div></div>
         <p class="muted small">Sunucunun ve cihazların son olayları. Sorun olduğunda bu ekranı göster.</p>
         <div id="log-list" class="log-list"></div>
         <div class="row"><button class="btn" id="log-refresh" type="button">Yenile</button><button class="btn" id="log-copy" type="button">Kopyala</button><button class="btn danger" id="log-clear" type="button">Temizle</button></div>

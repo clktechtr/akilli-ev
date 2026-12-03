@@ -38,6 +38,7 @@ const updater = require('./updater');
 const firmware = require('./firmware');
 const eslestir = require('./eslestir');
 const gunluk = require('./gunluk');
+const sistem = require('./sistem');
 gunluk.hook();
 
 // ---------------------------------------------------------------- ayarlar
@@ -1025,7 +1026,8 @@ app.get('/api/state', auth, wrap((req, res) => {
     },
     hedef: home.hedef,
     ayar: parseAyar(home.ayar),
-    alerts: activeAlerts(home),
+    alerts: [...activeAlerts(home), ...(req.user && req.user.role === 'admin' ? sistem.alerts() : [])],
+    zaman: Date.now(),
     away: (() => { const a = getAway(home); return a ? { until: a.until, hedef: a.hedef } : null; })(),
     cihazlar,
     mqtt: client.connected,
@@ -1342,6 +1344,8 @@ function createNativeDevice(home, name, kind) {
 firmware.register(app, { auth, adminOnly, wrap, httpErr, st, homeOf, pub, nativeDevList, createNativeDevice, mqttClient: client });
 eslestir.register(app, { auth, adminOnly, wrap, httpErr, root: process.env.APP_ROOT ? require('path').resolve(process.env.APP_ROOT) : require('path').resolve(__dirname, '..', '..'), port: PORT, mqttPort: parseInt(process.env.MQTT_DEVICE_PORT || '1883', 10) });
 
+sistem.setMqtt(() => client.connected);
+app.get('/api/sistem', auth, adminOnly, wrap((req, res) => res.json(sistem.snapshot())));
 gunluk.register(app, { auth, adminOnly, wrap, panelDir: PANEL_DIR });
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'Bulunamadı' }));
@@ -1401,6 +1405,9 @@ function publishOdaGecmis() {
 }
 client.on('connect', () => setTimeout(publishOdaGecmis, 3000).unref());
 setInterval(publishOdaGecmis, 5 * 60 * 1000).unref();
+
+let lastSysAlert = '';
+setInterval(() => { const a = sistem.alerts().map((x) => x.title).join('; '); if (a !== lastSysAlert) { lastSysAlert = a; if (a) console.warn('[sistem] ' + a); else console.log('[sistem] uyarilar kalkti'); } }, 60000).unref();
 
 const server = app.listen(PORT, () => console.log(`[api] http://0.0.0.0:${PORT}  (ev: ${HOME_PREFIX}, saat dilimi: ${HOME_TZ})`));
 

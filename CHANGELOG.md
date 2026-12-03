@@ -2,6 +2,13 @@
 
 Her sürüm "## sürüm - tarih" başlığıyla başlar. Panelde "Güncelle" ekranında, kurulu sürümden yeni olan bölümler gösterilir.
 
+## 1.10.1 - 2026-12-04
+- **Sunucu durumu (Ayarlar > Sistem, yönetici):** TX6 açık kalma süresi, sunucu yazılımı, MQTT aracısı, işlemci ve yük, sıcaklık (okunabiliyorsa), bellek, depolama, veritabanı boyutu, sunucu saati ve saat dilimi. 5 saniyede bir yenilenir.
+- **Yönetici uyarıları:** MQTT aracısı kapalı, TX6 çok ısındı, depolama veya bellek azaldı, işlemci uzun süre yoğun, sunucu saati telefondan farklı ve "Sunucuya ulaşılamıyor" (TX6 kapalı veya ağda değil) ana sayfanın üstünde çıkar.
+- **Günlük:** "Bağlantılar" (Mosquitto kaydı: cihaz giriş hataları) ve "Sunucu" (sunucu çıktısı) görünümleri eklendi.
+- Cihazlar ekranında bazı kurulumlarda çıkan "Cannot set properties of null" hatası giderildi.
+- Oda ünitesi 2.5.1: grafik geçmişi ayrıştırması daha güvenli. Yükleyici uyarı metni telefon için güncellendi.
+
 ## 1.10.0 - 2026-12-03
 - **Cihazlar ekranı yenilendi:** Oda ve kombi ünitesi de listede. Cihaza dokununca özelliğine göre detay açılır: oda ünitesinde sensör seçimi, kalibrasyon ve sihirbaz, donanım ayarı, yazılım güncelleme; her cihazda adı değiştirme. Ayarlar'daki Cihazlar sekmesi kalktı.
 - **Cihaz ekle** artık seçenekli: temel yazılımlı ESP, boş ESP'ye yazılım yükle, Sonoff / eWeLink, Tasmota, kendi yaptığım.

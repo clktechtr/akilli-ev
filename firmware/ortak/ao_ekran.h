@@ -115,15 +115,17 @@ class AoEkran {
   // Yalnizca cihaz yeni acildiysa (kendi verisi yokken) uygulanir; eksik noktalar bos kalir.
   void gecmisYukle(const char* csv) {
     if (!var || grafikYok || sayi > 1 || !csv || !*csv) return;
-    float tmp[AO_EK_N]; int n = 0;
+    int n = 1;                                                 // alan sayisi
+    for (const char* c = csv; *c; c++) if (*c == ',') n++;
+    if (n > AO_EK_N) { csv += 0; }                             // fazlaysa en yeni AO_EK_N tanesini al
+    int atla = n > AO_EK_N ? n - AO_EK_N : 0, bos = n < AO_EK_N ? AO_EK_N - n : 0, k = 0;
+    for (int i = 0; i < bos; i++) gecmis[i] = NAN;
     const char* p = csv;
-    while (n < AO_EK_N) {
+    while (k < n) {
       const char* e = strchr(p, ','); size_t l = e ? (size_t)(e - p) : strlen(p);
-      tmp[n++] = l ? (float)atof(p) : NAN;
-      if (!e) break; p = e + 1;
+      if (k >= atla) gecmis[bos + k - atla] = l ? (float)atof(p) : NAN;
+      k++; if (!e) break; p = e + 1;
     }
-    int bos = AO_EK_N - n;                                     // eksikse bastan bos birak
-    for (int i = 0; i < AO_EK_N; i++) gecmis[i] = (i < bos) ? NAN : tmp[i - bos];
     ix = 0; sayi = AO_EK_N; sonOrnek = millis();
   }
 

@@ -75,6 +75,16 @@ function hook() {
 function register(app, { auth, adminOnly, wrap, panelDir }) {
   app.get('/api/gunluk', auth, adminOnly, wrap((req, res) => {
     const n = Math.min(Math.max(parseInt(req.query.n || '200', 10) || 200, 10), MAX);
+    const dosya = { mosquitto: 'mosquitto.log', api: 'api.log' }[String(req.query.kaynak || '')];
+    if (dosya) {            // TX6 betikleri logs/ altina yazar: cihaz baglanti hatalari (mosquitto) ve sunucu ciktisi
+      let txt = '';
+      try {
+        const f = path.join(DIR, dosya), st = fs.statSync(f), len = Math.min(st.size, 96 * 1024), b = Buffer.alloc(len), h = fs.openSync(f, 'r');
+        fs.readSync(h, b, 0, len, st.size - len); fs.closeSync(h); txt = b.toString('utf8');
+      } catch { return res.json({ lines: [], total: 0, yok: true }); }
+      const ls = txt.split('\n').filter(Boolean).slice(-n).reverse().map((m) => ({ ts: 0, l: /error|not authori|denied|refused|fail/i.test(m) ? 'hata' : 'bilgi', m: m.slice(0, 300) }));
+      return res.json({ lines: ls, total: ls.length });
+    }
     const only = String(req.query.seviye || '');
     let rows = only ? ring.filter((e) => (only === 'hata' ? e.l === 'hata' || e.l === 'uyari' : e.l === only)) : ring;
     res.json({ lines: rows.slice(-n).reverse(), total: ring.length });
