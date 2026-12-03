@@ -44,7 +44,17 @@
     <section id="v-home" class="view">
       <div id="alert-banner" class="alert-card" hidden></div>
 
-      <div class="stage">
+      <div class="home-bar">
+        <div id="home-hint" class="muted small"></div>
+        <div class="row">
+          <button class="mini" id="home-add" type="button" hidden>+ Kart ekle</button>
+          <button class="mini" id="home-reset" type="button" hidden>Varsayılan</button>
+          <button class="mini" id="home-edit" type="button">Düzenle</button>
+        </div>
+      </div>
+
+      <div id="wgrid" class="wgrid">
+      <section class="w" data-w="termostat"><div class="stage">
         <div class="dial-box">
           <svg id="dial" viewBox="0 0 300 252" tabindex="0" role="slider" aria-label="Hedef sıcaklık" aria-valuemin="5" aria-valuemax="35" aria-valuenow="21">
             <path id="d-track" class="d-track"/>
@@ -72,10 +82,9 @@
           <span id="b-batt" class="badge" hidden>Pil</span>
           <span id="b-kombi" class="badge">Kombi</span>
         </div>
-      </div>
+      </div></section>
 
-      <div class="sheet">
-        <section class="ctl">
+        <section class="w ctl" data-w="kontrol">
           <div class="steps">
             <button class="btn" data-d="-0.5">−0,5</button>
             <button class="btn" data-d="-0.1">−0,1</button>
@@ -88,7 +97,7 @@
           </div>
 </section>
 
-        <section>
+        <section class="w" data-w="tatil">
           <details class="fold" id="away-card">
             <summary><span>Tatil modu</span><span id="away-state" class="muted small"></span></summary>
             <div class="fold-body">
@@ -117,7 +126,7 @@
           </details>
         </section>
 
-        <section>
+        <section class="w" data-w="gecmis">
           <div class="row between">
             <div class="label">Geçmiş</div>
             <div id="seg-range" class="seg">
@@ -135,7 +144,7 @@
           </div>
         </section>
 
-        <section id="stats-card">
+        <section class="w" id="stats-card" data-w="isitma">
           <div class="row between">
             <div class="label">Isıtma süresi</div>
             <div id="seg-stats" class="seg">
@@ -146,10 +155,7 @@
           <div id="stats-total" class="muted small"></div>
           <div id="stats-list" class="stats"></div>
         </section>
-        <section class="home-cam" id="home-cam">
-          <div class="row between"><div class="label" style="margin:0">Kameralar</div><button class="mini" id="home-cam-go" type="button">Aç</button></div>
-          <p class="muted small" style="margin:8px 0 0">Kamera eklenince canlı önizleme burada görünecek.</p>
-        </section>
+
       </div>
     </section>
 
@@ -370,6 +376,12 @@
   </nav>
 </div>
 
+<div id="w-sheet" class="w-sheet" hidden>
+  <div class="w-sheet-box" role="dialog" aria-label="Kart ekle">
+    <div class="row between"><div class="label" style="margin:0">Ana ekrana kart ekle</div><button class="mini" id="w-sheet-close" type="button">Kapat</button></div>
+    <div id="w-sheet-list"></div>
+  </div>
+</div>
 <div id="toast" role="status"></div>
 
 <script src="config.js"></script>

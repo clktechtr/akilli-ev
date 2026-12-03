@@ -139,6 +139,7 @@ async function startApp() {
   $('#dev-add-btn').hidden = !isAdmin();
   if (r.homes[0]) { $('#home-name').textContent = r.homes[0].name; $('#nav-home').textContent = r.homes[0].name; }
   showView('home');
+  if (!wLayout) wInit();
   await poll();
   loadHistory();
   loadStats();
@@ -174,6 +175,7 @@ async function poll() {
     state = await api('/api/state');
     render();
     if (currentView === 'dev') loadDevices();
+    else if (currentView === 'home' && wHasDevs() && !wEditing) loadDevices(true);
     else if (isAdmin() && Date.now() - (poll.lastChk || 0) > 60000) { poll.lastChk = Date.now(); fwRefresh().then(newDevLoad); }   // sekme noktasi icin
   } catch (e) {
     const c = $('#conn');
@@ -238,6 +240,7 @@ function render() {
     $('#t4-v').textContent = Math.abs(d) < 0.05 ? 'Hedefte' : (d > 0 ? '+' : '−') + Math.abs(d).toFixed(1).replace('.', ',') + '°';
   }
   renderDial();
+  wRenderSys();
   $$('#seg-mode button').forEach((b) => b.classList.toggle('on', b.dataset.mode === s.ayar.mode));
 
   renderAway(s.away);
@@ -625,13 +628,14 @@ function calApply2() {
 }
 
 // ------------------------------------------------------------ cihazlar
-async function loadDevices() {
+async function loadDevices(lite) {
   try {
     const r = await api('/api/devices');
     devices = r.devices;
-    await fwRefresh();
+    if (lite !== true) await fwRefresh();
     renderDevices();
-    newDevLoad();
+    if (lite !== true) newDevLoad();
+    wApply();
   } catch { /* poll baglanti hatasini gosteriyor */ }
 }
 
@@ -762,7 +766,7 @@ function updateDevCard(c, d) {
   if (hasSensor(d.kind) || d.t !== null) {
     c.vals.textContent = d.t !== null ? d.t.toFixed(1) + ' °C' : '--';
     if (d.h !== null) c.vals.appendChild(el('small', '', 'Nem %' + Math.round(d.h)));
-    c.vals.classList.toggle('stale', !d.online);
+    c.vals.classList.toggle('w-off', !d.online);
   } else if (!hasPower) c.vals.textContent = '';
   if (hasPower) {
     if (!(hasSensor(d.kind) || d.t !== null)) c.vals.textContent = '';
@@ -772,7 +776,7 @@ function updateDevCard(c, d) {
     if (d.i !== null) parts.push(d.i.toFixed(2).replace('.', ',') + ' A');
     if (d.e !== null) parts.push('Toplam ' + d.e.toFixed(1).replace('.', ',') + ' kWh');
     c.vals.appendChild(el('small', '', parts.join(' · ')));
-    c.vals.classList.toggle('stale', !d.online);
+    c.vals.classList.toggle('w-off', !d.online);
   }
   if (hasSwitch(d.kind)) {
     c.sw.textContent = d.sw === 'ON' ? 'AÇIK' : d.sw === 'OFF' ? 'KAPALI' : 'DURUM BİLİNMİYOR · AÇ';
@@ -1312,6 +1316,268 @@ async function updSend(row) {
   loadDevices();
 }
 
+// ------------------------------------------------------------ ana ekran kartlari (boyutu ve yeri secilebilir)
+const W_SYS = {
+  termostat: { t: 'Termostat', d: 'Kadran, sıcaklık ve hedef', min: 'm' },
+  kontrol: { t: 'Hızlı ayar', d: 'Hedefi değiştir, otomatik / kapalı', min: 'm' },
+  tatil: { t: 'Tatil modu', d: 'Evden çıkarken', min: 'm' },
+  gecmis: { t: 'Sıcaklık geçmişi', d: 'Grafik', min: 'm' },
+  isitma: { t: 'Isıtma süresi', d: 'Günlük kombi çalışma süresi', min: 'm' },
+  oda: { t: 'Oda sıcaklığı', d: 'Sıcaklık ve nem', min: 's' },
+  kombi: { t: 'Kombi durumu', d: 'Çalışıyor veya duruyor', min: 's' },
+};
+const W_CAMS = [1, 2, 3, 4];
+const W_SIZE = { s: 'Küçük', m: 'Orta', l: 'Büyük', xl: 'Tam' };
+const wMq = window.matchMedia('(min-width: 900px)');
+const wCls = () => (wMq.matches ? 'tablet' : 'phone');
+const wPool = {};          // sistem karti -> eleman
+const wDevs = new Map();   // cihaz kodu -> kart
+const wCams = new Map();
+let wLayout = null, wEditing = false;
+
+const wSizes = (id) => {
+  const min = id.startsWith('dev:') || id.startsWith('cam:') ? 's' : W_SYS[id].min;
+  const all = wCls() === 'phone' ? ['s', 'm'] : ['s', 'm', 'l', 'xl'];
+  return min === 'm' ? all.slice(1) : all;
+};
+const wBigDev = (s) => (wCls() === 'phone' ? s === 'm' : s === 'l' || s === 'xl');
+
+function wDefault() {
+  const tablet = wCls() === 'tablet';
+  return ['termostat', 'kontrol', 'tatil', 'gecmis', 'isitma'].map((id) => ({ id, s: tablet && id === 'isitma' ? 'xl' : 'm' }));
+}
+function wValid(id) {
+  if (id.startsWith('dev:')) return /^dev:[\w-]+$/.test(id);
+  if (id.startsWith('cam:')) return W_CAMS.includes(parseInt(id.slice(4), 10));
+  return !!W_SYS[id];
+}
+function wLoad() {
+  let l = null;
+  try { l = JSON.parse(localStorage.getItem('ev-layout-' + wCls()) || 'null'); } catch { /* yok say */ }
+  if (!Array.isArray(l) || !l.length) l = wDefault();
+  l = l.filter((it, i) => it && typeof it.id === 'string' && wValid(it.id) && l.findIndex((x) => x.id === it.id) === i);
+  l.forEach((it) => { if (!wSizes(it.id).includes(it.s)) it.s = wSizes(it.id)[0]; });
+  wLayout = l;
+}
+function wSave() { try { localStorage.setItem('ev-layout-' + wCls(), JSON.stringify(wLayout)); } catch { /* yok say */ } }
+
+function wTile(id, title) {
+  const r = el('section', 'w wdev');
+  r.dataset.w = id;
+  const head = el('div', 'w-head');
+  const name = el('div', 'w-name', title);
+  const dot = el('span', 'w-dot');
+  head.append(name, dot);
+  const val = el('div', 'w-val');
+  const sub = el('div', 'w-sub');
+  r.append(head, val, sub);
+  return { root: r, name, dot, val, sub };
+}
+
+function wDevEl(slug) {
+  const d = devices.find((x) => x.slug === slug);
+  if (!d) return null;
+  let c = wDevs.get(slug);
+  if (!c) {
+    c = wTile('dev:' + slug, d.name);
+    c.id = d.id;
+    c.sw = el('button', 'btn w-sw');
+    c.sw.type = 'button';
+    c.sw.onclick = async () => {
+      const cur = curDev(c.id);
+      c.sw.disabled = true;
+      try { await api(`/api/devices/${c.id}/komut`, 'POST', { payload: cur && cur.sw === 'ON' ? 'OFF' : 'ON' }); setTimeout(() => loadDevices(true), 600); } catch (e) { toast(e.message, true); }
+      setTimeout(() => { c.sw.disabled = false; }, 1200);
+    };
+    c.canvas = el('canvas'); c.canvas.height = 130; c.canvas.hidden = true;
+    c.chartAt = 0; c.chartOpen = false;
+    c.root.append(c.canvas, c.sw);
+    wDevs.set(slug, c);
+  }
+  wDevUpdate(c, d);
+  return c.root;
+}
+function wDevUpdate(c, d) {
+  c.name.textContent = d.name;
+  c.dot.classList.toggle('on', !!d.online);
+  const sensor = hasSensor(d.kind) || d.t !== null;
+  const power = d.p !== null || d.e !== null;
+  c.val.textContent = '';
+  c.val.classList.toggle('w-off', !d.online);
+  const sub = [];
+  if (sensor) {
+    c.val.textContent = d.t !== null ? d.t.toFixed(1) + '°' : '--';
+    if (d.h !== null) sub.push('Nem %' + Math.round(d.h));
+  } else if (power && d.p !== null) {
+    c.val.textContent = Math.round(d.p) + ' W';
+  } else if (hasSwitch(d.kind)) {
+    c.val.textContent = d.sw === 'ON' ? 'Açık' : d.sw === 'OFF' ? 'Kapalı' : '--';
+  }
+  if (power) {
+    if (sensor || !hasSwitch(d.kind)) { /* guc ana deger degilse alta */ }
+    if (sensor && d.p !== null) sub.push(Math.round(d.p) + ' W');
+    if (d.v !== null) sub.push(Math.round(d.v) + ' V');
+    if (d.i !== null) sub.push(d.i.toFixed(2).replace('.', ',') + ' A');
+    if (d.e !== null) sub.push(d.e.toFixed(1).replace('.', ',') + ' kWh');
+  }
+  if (!d.online) sub.unshift('çevrimdışı');
+  c.sub.textContent = sub.join(' · ');
+  c.sw.hidden = !hasSwitch(d.kind);
+  c.sw.textContent = d.sw === 'ON' ? 'AÇIK · kapat' : d.sw === 'OFF' ? 'KAPALI · aç' : 'Durum bilinmiyor · aç';
+  c.sw.classList.toggle('on', d.sw === 'ON');
+  const big = wBigDev(c.root.dataset.s) && sensor;
+  c.canvas.hidden = !big;
+  c.chartOpen = big;
+  if (big && Date.now() - c.chartAt > 60000) refreshDevChart(c);
+}
+
+function wCamEl(n) {
+  let c = wCams.get(n);
+  if (!c) {
+    const r = el('section', 'w wcam');
+    r.dataset.w = 'cam:' + n;
+    const head = el('div', 'w-head');
+    head.append(el('div', 'w-name', 'Kamera ' + n), el('span', 'badge', 'yakında'));
+    const tile = el('div', 'cam-tile empty');
+    tile.innerHTML = '<div class="cam-ph"><svg viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M15 10.5l6-3v9l-6-3"/></svg><b>Kamera eklenmedi</b></div>';
+    r.append(head, tile);
+    c = { root: r };
+    wCams.set(n, c);
+  }
+  return c.root;
+}
+
+function wSysEl(id) {
+  if (wPool[id]) return wPool[id].root || wPool[id];
+  if (id === 'oda' || id === 'kombi') {
+    const c = wTile(id, W_SYS[id].t);
+    wPool[id] = c;
+    wRenderSys();
+    return c.root;
+  }
+  return null;
+}
+
+function wRenderSys() {
+  if (!state) return;
+  const s = state;
+  const o = wPool.oda;
+  if (o) {
+    o.dot.classList.toggle('on', !!s.oda.online);
+    o.val.textContent = s.oda.t === null ? '--.-°' : fmt1(s.oda.t) + '°';
+    o.val.classList.toggle('w-off', !s.oda.online || s.oda.t === null);
+    o.sub.textContent = (s.oda.h !== null ? 'Nem %' + Math.round(s.oda.h) + ' · ' : '') + 'hedef ' + fmt1(s.hedef) + '°';
+  }
+  const k = wPool.kombi;
+  if (k) {
+    k.dot.classList.toggle('on', !!s.kombi.online);
+    k.val.textContent = !s.kombi.online ? 'Çevrimdışı' : s.kombi.durum === 'ON' ? 'Çalışıyor' : 'Duruyor';
+    k.val.classList.toggle('w-off', !s.kombi.online);
+    k.sub.textContent = 'Bugün ' + ($('#t-heat').textContent || '--');
+  }
+}
+
+function wTools(e, i) {
+  const old = e.querySelector(':scope > .w-tools');
+  if (old) old.remove();
+  if (!wEditing) return;
+  const it = wLayout[i];
+  const t = el('div', 'w-tools');
+  const mv = el('div', 'mv');
+  const bl = el('button', '', '◀'); bl.type = 'button'; bl.title = 'Öne al'; bl.disabled = i === 0;
+  const br = el('button', '', '▶'); br.type = 'button'; br.title = 'Sona al'; br.disabled = i === wLayout.length - 1;
+  bl.onclick = () => wMove(i, -1); br.onclick = () => wMove(i, 1);
+  mv.append(bl, br);
+  t.append(mv);
+  const sizes = wSizes(it.id);
+  if (sizes.length > 1) {
+    const seg = el('div', 'seg');
+    sizes.forEach((sz) => {
+      const b = el('button', sz === it.s ? 'on' : '', wCls() === 'phone' ? (sz === 's' ? 'Yarım' : 'Tam') : sz.toUpperCase());
+      b.type = 'button'; b.title = W_SIZE[sz];
+      b.onclick = () => { it.s = sz; wSave(); wApply(); };
+      seg.appendChild(b);
+    });
+    t.append(seg);
+  }
+  const rm = el('button', 'rm', '✕'); rm.type = 'button'; rm.title = 'Kaldır';
+  rm.onclick = () => { wLayout.splice(i, 1); wSave(); wApply(); };
+  t.append(rm);
+  e.prepend(t);
+}
+function wMove(i, d) {
+  const j = i + d;
+  if (j < 0 || j >= wLayout.length) return;
+  [wLayout[i], wLayout[j]] = [wLayout[j], wLayout[i]];
+  wSave(); wApply();
+}
+
+function wApply() {
+  const grid = $('#wgrid');
+  if (!grid || !wLayout) return;
+  const want = [];
+  const keep = [];
+  wLayout.forEach((it) => {
+    let e = null;
+    if (it.id.startsWith('dev:')) e = wDevEl(it.id.slice(4));
+    else if (it.id.startsWith('cam:')) e = wCamEl(parseInt(it.id.slice(4), 10));
+    else e = wSysEl(it.id);
+    if (!e) return;
+    e.dataset.s = it.s;
+    want.push(e); keep.push(it);
+  });
+  want.forEach((e, i) => { if (grid.children[i] !== e) grid.insertBefore(e, grid.children[i] || null); });
+  while (grid.children.length > want.length) grid.lastChild.remove();
+  want.forEach((e, i) => wTools(e, wLayout.indexOf(keep[i])));
+  // buyuk cihaz kartlarinda grafik
+  wLayout.forEach((it) => { if (it.id.startsWith('dev:')) { const c = wDevs.get(it.id.slice(4)); const d = c && devices.find((x) => x.slug === it.id.slice(4)); if (c && d) wDevUpdate(c, d); } });
+  $('#v-home').classList.toggle('editing', wEditing);
+  $('#home-add').hidden = !wEditing; $('#home-reset').hidden = !wEditing;
+  $('#home-edit').textContent = wEditing ? 'Bitti' : 'Düzenle';
+  $('#home-hint').textContent = wEditing ? '◀ ▶ ile sırala, boyutu seç, ✕ ile kaldır.' : '';
+  if (!wEditing && wLayout.length === 0) $('#home-hint').textContent = 'Ana ekran boş. Düzenle > Kart ekle ile başla.';
+  if (currentView === 'home') { drawChart(); }
+}
+
+const wHasDevs = () => !!wLayout && wLayout.some((it) => it.id.startsWith('dev:'));
+
+function wSheet() {
+  const box = $('#w-sheet-list');
+  box.textContent = '';
+  const placed = new Set(wLayout.map((x) => x.id));
+  const add = (id, s) => { wLayout.push({ id, s }); wSave(); wApply(); $('#w-sheet').hidden = true; toast('Kart eklendi'); };
+  const group = (title, items) => {
+    if (!items.length) return;
+    box.appendChild(el('h4', '', title));
+    items.forEach(([id, name, desc, s]) => {
+      const b = el('button', 'w-item');
+      b.type = 'button';
+      b.innerHTML = '<b></b><small></small>';
+      b.firstChild.textContent = name; b.lastChild.textContent = desc || '';
+      b.onclick = () => add(id, s);
+      box.appendChild(b);
+    });
+  };
+  group('Ev ve termostat', Object.entries(W_SYS).filter(([id]) => !placed.has(id)).map(([id, m]) => [id, m.t, m.d, m.min === 's' ? 's' : 'm']));
+  group('Cihazlar (priz, röle, sensör)', devices.filter((d) => !placed.has('dev:' + d.slug)).map((d) => ['dev:' + d.slug, d.name, KIND_LABEL[d.kind], 's']));
+  group('Kameralar', W_CAMS.filter((n) => !placed.has('cam:' + n)).map((n) => ['cam:' + n, 'Kamera ' + n, 'Henüz bağlı değil', 's']));
+  if (!box.children.length) box.appendChild(el('p', 'muted small', 'Eklenecek başka kart kalmadı.'));
+  $('#w-sheet').hidden = false;
+}
+
+function wInit() {
+  $$('#wgrid > [data-w]').forEach((e) => { wPool[e.dataset.w] = e; });
+  wLoad();
+  wApply();
+  $('#home-edit').addEventListener('click', () => { wEditing = !wEditing; wApply(); if (wEditing && !devices.length) loadDevices(true); });
+  $('#home-add').addEventListener('click', () => { if (!devices.length) loadDevices(true).then(wSheet); else wSheet(); });
+  $('#home-reset').addEventListener('click', () => { if (confirm('Ana ekran varsayılan düzene dönsün mü?')) { wLayout = wDefault(); wSave(); wApply(); } });
+  $('#w-sheet-close').addEventListener('click', () => { $('#w-sheet').hidden = true; });
+  $('#w-sheet').addEventListener('click', (e) => { if (e.target.id === 'w-sheet') $('#w-sheet').hidden = true; });
+  wMq.addEventListener('change', () => { wLoad(); wApply(); });
+  loadDevices(true);
+}
+
 // ------------------------------------------------------------ cihaz eslestirme (yonetici)
 let pairTimer = null;
 async function pairLoad() {
@@ -1370,7 +1636,6 @@ function bind() {
   };
   $$('#cam-cols button').forEach((b) => b.addEventListener('click', () => camCols(b.dataset.c)));
   try { const c0 = localStorage.getItem('cam-cols'); if (c0) camCols(c0); } catch { /* yok say */ }
-  $('#home-cam-go').addEventListener('click', () => showView('cam'));
   $('#fw-refresh').addEventListener('click', fwLoad);
   $('#pair-open').addEventListener('click', () => pairSet(true));
   $('#pair-close').addEventListener('click', () => pairSet(false));

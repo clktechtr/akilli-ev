@@ -2,6 +2,11 @@
 
 Her sürüm "## sürüm - tarih" başlığıyla başlar. Panelde "Güncelle" ekranında, kurulu sürümden yeni olan bölümler gösterilir.
 
+## 1.9.0 - 2026-12-03
+- **Ana ekran kartlarla:** Termostat, hızlı ayar, tatil modu, geçmiş, ısıtma süresi, oda sıcaklığı, kombi durumu, her cihaz (priz, röle, sensör) ve kamera kutuları birer karttır. "Düzenle" ile kart ekler, kaldırır, sırasını ve boyutunu (küçük, orta, büyük, tam genişlik) seçersin. Büyük sensör kartı 24 saatlik grafik gösterir. Priz ve röle kartından doğrudan aç / kapat yapılır.
+- Düzen telefon ve tablet için ayrı, o cihazın tarayıcısında saklanır.
+- Kadranda dokununca çıkan beyaz çerçeve kaldırıldı.
+
 ## 1.8.1 - 2026-12-03
 - **Yeni arayüz kabuğu:** Telefonda alt sekme çubuğu, tablette (900 px ve üstü) solda kenar menüsü. Daha sakin renkler, düz kartlar ve 10 px köşeli düğmeler.
 - **Ayarlar sekmeli:** Termostat, Cihazlar, Bildirim ve hesap, Sistem. Güncelleme olan sekmede turuncu nokta çıkar. Son açılan sekme hatırlanır.
