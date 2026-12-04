@@ -142,6 +142,7 @@ const q = {
   subUpsert: db.prepare('INSERT INTO push_subs (user_id, home_id, endpoint, p256dh, auth, created) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(endpoint) DO UPDATE SET user_id = excluded.user_id, home_id = excluded.home_id, p256dh = excluded.p256dh, auth = excluded.auth'),
   subsByHome: db.prepare('SELECT * FROM push_subs WHERE home_id = ?'),
   subsByUser: db.prepare('SELECT * FROM push_subs WHERE user_id = ? AND home_id = ?'),
+  subsAdmin: db.prepare("SELECT s.* FROM push_subs s JOIN users u ON u.id = s.user_id WHERE s.home_id = ? AND u.role = 'admin'"),
   subDelete: db.prepare('DELETE FROM push_subs WHERE endpoint = ? AND user_id = ?'),
   subDeleteAny: db.prepare('DELETE FROM push_subs WHERE endpoint = ?'),
   kvPrefix: db.prepare("SELECT key, val FROM kv WHERE key LIKE ?"),
@@ -778,6 +779,7 @@ const ALERTS = [
   { key: 'batt_low', label: 'Oda ünitesi pili azaldı (%15 altı)', delay: 0 },
   { key: 'sensor_err', label: 'Sıcaklık sensörü hatası', delay: 600 },
   { key: 'freeze', label: 'Oda sıcaklığı 5 °C altına düştü (donma riski)', delay: 300 },
+  { key: 'sistem', label: 'Sunucu sorunları: MQTT, ısınma, depolama, bellek (yalnız yönetici)', delay: 0 },
 ];
 const alertPrefs = (home) => {
   const r = q.kvGet.get(`alerts:${home.id}`);
@@ -865,7 +867,26 @@ function checkAlerts() {
     }
   }
 }
-setInterval(checkAlerts, Number(process.env.ALERT_TICK_SEC ?? 15) * 1000).unref();
+// Sunucu (TX6) sorunlari: yalnizca yonetici abonelerine bildirim. Kosul 60 sn surerse haber verilir, kalkinca "duzeldi" denir.
+const sysState = new Map();
+function checkSysAlerts() {
+  if (Date.now() - startedAt < ALERT_GRACE_MS) return;
+  const cur = new Map(sistem.alerts().map((a) => [a.title, a]));
+  for (const [title, a] of cur) {
+    const stt = sysState.get(title) || { since: Date.now(), sent: false };
+    if (!stt.sent && Date.now() - stt.since >= 60000 * ALERT_DELAY_SCALE) {
+      stt.sent = true;
+      for (const home of homesByPrefix.values()) if (alertPrefs(home).sistem) sendPush(q.subsAdmin.all(home.id), { title: a.title, body: a.body, tag: 'sys-' + title }).catch(() => {});
+    }
+    sysState.set(title, stt);
+  }
+  for (const [title, stt] of sysState) {
+    if (cur.has(title)) continue;
+    sysState.delete(title);
+    if (stt.sent) for (const home of homesByPrefix.values()) if (alertPrefs(home).sistem) sendPush(q.subsAdmin.all(home.id), { title: 'Düzeldi: ' + title, body: 'Sunucu sorunu giderildi.', tag: 'sys-' + title }).catch(() => {});
+  }
+}
+setInterval(() => { checkAlerts(); checkSysAlerts(); }, Number(process.env.ALERT_TICK_SEC ?? 15) * 1000).unref();
 function activeAlerts(home) {
   const prefs = alertPrefs(home);
   return ALERTS.filter((A) => prefs[A.key] && (alertState.get(`${home.id}:${A.key}`) || {}).active)

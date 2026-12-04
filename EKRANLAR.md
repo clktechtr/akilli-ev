@@ -38,6 +38,8 @@ Listede olmayan bir ekranın varsa en yakın çözünürlüğü seçip dene. Yan
 | **donen** | Klasik, detay ve grafik görünümleri 4 saniyede bir sırayla değişir | Ekran yüksekliğine göre uygun olanlar |
 | **kayan** | Tek satır kayan yazı: sıcaklık, nem, hedef, kombi | Hepsi. 8×8 matriste zaten hep bu kullanılır |
 
+**128×64 ekranlarda (yeni tasarım, yazılım 2.6.0):** simgeli düzen kullanılır. Üstte nem damlası ve yüzdesi, sağda Wi‑Fi/sunucu çubukları (sorun varsa yanıp sönen ters renkli "SUNUCU YOK" / "WIFI YOK" kutusu), ortada büyük sıcaklık ve derece işareti, yanında hedef (nişan simgesi) ve kombi (alev simgesi; yanarken titrer). En altta **konfor cetveli**: ortadaki çizgi hedef, elmas işaret sıcaklığın hedefe göre yerini gösterir (±3 °C). Detay görünümünde ek olarak son yarım saatlik eğilim oku ve Nem / Hedef / Kombi kutuları; grafikte eksen değerleri, 2 saatlik işaretler ve son ölçümü vurgulayan nokta bulunur. Daha küçük ekranlar eski kısa yazılı düzeni kullanır.
+
 Ekran küçüldüğünde bilgiler kısalır: örneğin `KOMBI:ACIK` yerine `K:ACIK`, `H22.0` gibi.
 
 **Kurulum modunda** her ekran, bağlanılacak Wi‑Fi adını ve parolayı gösterir (küçük ekranlarda kayan yazıyla).

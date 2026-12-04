@@ -46,7 +46,7 @@
 //   Panelden yazilim guncelleme: Ayarlar > Cihaz yazilimi.
 // (Kodla sabitlemek istersen DEFAULT_WIFI_SSID, DEFAULT_WIFI_PASS, DEFAULT_MQTT_HOST, DEFAULT_MQTT_PASS, DEFAULT_OTA_PASS tanimla;
 //  ilk acilista hafizaya yazilir. Paylasilan .bin'de BOS birak.)
-#define AO_FW_VERSION    "2.5.1"
+#define AO_FW_VERSION    "2.6.0"
 #define AO_TYPE          "oda"
 #define AO_DEFAULT_ID    "oda1"
 #define AO_DEFAULT_USER  "oda"

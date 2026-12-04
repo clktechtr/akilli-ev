@@ -85,7 +85,12 @@ class AoEkran {
   void acilis() {
     if (!var) return;
     d->clearBuffer();
-    if (h >= 48) { d->setFont(u8g2_font_helvB12_tr); const char* s = (w >= 100) ? "AKILLI EV" : "AKILLI"; d->drawStr((w - d->getStrWidth(s)) / 2, h / 2 + 5, s); }
+    if (h >= 48) {
+      d->setFont(u8g2_font_helvB12_tr); const char* s = (w >= 100) ? "AKILLI EV" : "AKILLI";
+      int cx = w / 2, ty = (w >= 100) ? 22 : 18;                   // ev simgesi: cati + govde + kapi
+      d->drawTriangle(cx - 12, ty, cx, ty - 12, cx + 12, ty); d->drawFrame(cx - 8, ty, 17, 11); d->drawBox(cx - 2, ty + 5, 5, 6);
+      d->drawStr((w - d->getStrWidth(s)) / 2, h - 8, s);
+    }
     else yaziKayan("AKILLI EV", true);
     d->sendBuffer();
   }
@@ -176,7 +181,11 @@ class AoEkran {
     d->clearBuffer();
     int g = gorunum;
     if (g == 4) { g = donenSecim(); }
-    if (g == 5 || w < 16) kayan(v);
+    kare++;
+    if (w >= 100 && h >= 48 && g != 5) {            // 128x64 gibi genis ekranlar: ikonlu, yeni tasarim
+      if (g == 1) genisBuyuk(v); else if (g == 2) genisDetay(v); else if (g == 3 && !grafikYok) genisGrafik(v); else genisKlasik(v);
+    }
+    else if (g == 5 || w < 16) kayan(v);
     else if (g == 1) buyuk(v);
     else if (g == 2 && h >= 48) detay(v);
     else if (g == 3 && h >= 32 && !grafikYok) grafik(v);
@@ -193,6 +202,7 @@ class AoEkran {
   unsigned long sonOrnek = 0, donenMs = 0;
   uint8_t donenNo = 0;
   int kayX = 0;
+  uint8_t kare = 0;
   char kayYazi[100] = "";
 
   static uint8_t pin(const char* k, int def) { int p = aoOptInt(k, def); return aoGoodPin(p) ? (uint8_t)p : U8X8_PIN_NONE; }
@@ -346,6 +356,167 @@ class AoEkran {
     }
     int hy = y1 - 1 - (int)((v.hedef - mn) * (gh - 3) / (mx - mn));
     for (int x = 2; x < w - 2; x += 4) d->drawPixel(x, hy);       // kesikli hedef cizgisi
+  }
+
+  // ================= genis ekranlar (128x64): ikonlu gorunumler =================
+  void ikonSu(int x, int y) { d->drawTriangle(x + 3, y, x, y + 5, x + 6, y + 5); d->drawDisc(x + 3, y + 6, 3); }      // damla 7x10
+  void ikonHedef(int x, int y) {                                                                                      // nisan 11x11
+    d->drawCircle(x + 4, y + 4, 4); d->drawPixel(x + 4, y + 4);
+    d->drawHLine(x - 1, y + 4, 3); d->drawHLine(x + 7, y + 4, 3); d->drawVLine(x + 4, y - 1, 3); d->drawVLine(x + 4, y + 7, 3);
+  }
+  void ikonAlev(int x, int y, bool acik) {                                                                            // alev 9x12, yanarken titrer
+    if (acik) {
+      int sal = (kare / 2) % 2;
+      d->drawTriangle(x + 4 + sal, y, x, y + 7, x + 8, y + 7);
+      d->drawDisc(x + 4, y + 7, 4);
+      d->setDrawColor(0); d->drawDisc(x + 4, y + 8, 1); d->drawTriangle(x + 4, y + 5, x + 3, y + 8, x + 5, y + 8); d->setDrawColor(1);
+    } else {
+      d->drawLine(x + 4, y, x, y + 7); d->drawLine(x + 4, y, x + 8, y + 7);
+      d->drawCircle(x + 4, y + 7, 4, U8G2_DRAW_LOWER_LEFT | U8G2_DRAW_LOWER_RIGHT);
+    }
+  }
+  void ikonAg(int xr, int y, const AoEkranVeri& v) {                                                                  // dort cubuk, sag hizali
+    int lvl = !v.wifi ? 0 : !v.sunucu ? 2 : 4, x = xr - 11;
+    for (int i = 0; i < 4; i++) { int bh = 2 + 2 * i; if (i < lvl) d->drawBox(x + 3 * i, y + 9 - bh, 2, bh); else d->drawHLine(x + 3 * i, y + 8, 2); }
+  }
+  // ust serit: solda nem (yoksa sensor adi), sagda ag cubuklari; sorun varsa tersli uyari kutusu
+  void ustSerit(const AoEkranVeri& v) {
+    d->setFont(AO_YAZI[2].f);
+    char s[16];
+    if (!isnan(v.nem)) { ikonSu(0, 0); snprintf(s, sizeof(s), "%d%%", (int)(v.nem + 0.5f)); d->drawStr(10, 9, s); }
+    else d->drawStr(0, 9, v.sensor);
+    ikonAg(w - 1, 0, v);
+    if (!v.wifi || !v.sunucu) {
+      const char* m = !v.wifi ? "WIFI YOK" : "SUNUCU YOK";
+      int tw = d->getStrWidth(m), x = w - 15 - tw - 5;
+      bool ters = !v.wifi || ((kare / 3) % 2 == 0);
+      if (ters) { d->drawBox(x, 0, tw + 5, 10); d->setDrawColor(0); d->drawStr(x + 3, 9, m); d->setDrawColor(1); }
+      else d->drawStr(x + 3, 9, m);
+    }
+  }
+  // konfor cetveli: orta cizgi hedef, isaretci sicakligin hedefe gore (+-3 derece) konumu
+  void konfor(const AoEkranVeri& v, int y) {
+    int x0 = 4, x1 = w - 5, cx = (x0 + x1) / 2;
+    for (int i = -3; i <= 3; i++) { int tx = cx + i * (x1 - cx) / 3; if (i == 0) d->drawVLine(tx, y, 7); else d->drawVLine(tx, y + 2, 3); }
+    if (!v.taze) return;
+    float dl = v.t - v.hedef; if (dl < -3) dl = -3; if (dl > 3) dl = 3;
+    int mx = cx + (int)(dl * (x1 - cx) / 3);
+    d->setDrawColor(0); d->drawBox(mx - 5, y - 1, 11, 9); d->setDrawColor(1);
+    d->drawTriangle(mx - 4, y + 3, mx, y - 1, mx + 4, y + 3); d->drawTriangle(mx - 4, y + 3, mx, y + 7, mx + 4, y + 3);
+  }
+  const char* kombiKisa(const AoEkranVeri& v) const { return v.modKapali ? "KAPALI" : v.kombiBilinmez ? "YOK" : v.kombiAcik ? "ACIK" : "KAPALI"; }
+  bool alevAcik(const AoEkranVeri& v) const { return !v.modKapali && !v.kombiBilinmez && v.kombiAcik; }
+  void hedefYaz(const AoEkranVeri& v, char* s, size_t n) { if (v.modKapali) snprintf(s, n, "--.-"); else snprintf(s, n, "%.1f", v.hedef); }
+
+  void genisKlasik(const AoEkranVeri& v) {
+    char tb[12], s[12]; ayYaz(v, tb, sizeof(tb));
+    int x0 = w - 46;                                  // sag sutun
+    ustSerit(v);
+    if (v.taze) {
+      int fh = 0, ex = sicaklikYaz(tb, 2, 12, x0 - 14, 40, &fh);
+      if (ex >= 0) derece(ex + 2, 12 + (40 - fh) / 2, fh);
+    } else { d->setFont(AO_YAZI[1].f); d->drawStr(8, 38, "SENSOR YOK"); }
+    d->drawVLine(x0 - 3, 14, 38);
+    d->setFont(AO_YAZI[2].f);
+    ikonHedef(x0 + 1, 16); hedefYaz(v, s, sizeof(s)); d->drawStr(x0 + 14, 25, s);   // 6x10: 4 hane = 24 px
+    ikonAlev(x0 + 1, 36, alevAcik(v));
+    d->setFont(AO_YAZI[3].f); d->drawStr(x0 + 13, 47, kombiKisa(v));
+    konfor(v, 55);
+  }
+
+  void genisBuyuk(const AoEkranVeri& v) {
+    char tb[12]; ayYaz(v, tb, sizeof(tb));
+    ustSerit(v);
+    if (v.taze) {
+      int fh = 0, ex = sicaklikYaz(tb, 0, 12, w - 14, 40, &fh, true);
+      if (ex >= 0) derece(ex + 2, 12 + (40 - fh) / 2, fh);
+    } else { d->setFont(AO_YAZI[0].f); d->drawStr((w - d->getStrWidth("SENSOR YOK")) / 2, 40, "SENSOR YOK"); }
+    if (alevAcik(v)) ikonAlev(1, 30, true);
+    konfor(v, 55);
+  }
+
+  // son 30 dakikadaki egilim: 1 yukseliyor, -1 dusuyor, 0 sabit
+  int egilim(const AoEkranVeri& v) {
+    if (!v.taze || sayi < 2) return 0;
+    uint8_t son = (sayi < AO_EK_N) ? sayi - 1 : (ix + AO_EK_N - 1) % AO_EK_N;
+    for (int geri = 6; geri >= 2; geri--) {
+      if (geri >= sayi) continue;
+      uint8_t k = (son + AO_EK_N - geri) % AO_EK_N;
+      if (isnan(gecmis[k])) continue;
+      float df = v.t - gecmis[k];
+      return df > 0.25f ? 1 : df < -0.25f ? -1 : 0;
+    }
+    return 0;
+  }
+
+  void genisDetay(const AoEkranVeri& v) {
+    char tb[12], s[16]; ayYaz(v, tb, sizeof(tb));
+    if (v.taze) {
+      int fh = 0, ex = sicaklikYaz(tb, 3, 0, 64, 30, &fh);
+      if (ex >= 0) {
+        derece(ex + 2, (30 - fh) / 2, fh);
+        int e = egilim(v), ax = ex + 12, ay = 15;                      // egilim oku
+        if (e > 0) d->drawTriangle(ax, ay + 6, ax + 4, ay, ax + 8, ay + 6);
+        else if (e < 0) d->drawTriangle(ax, ay, ax + 4, ay + 6, ax + 8, ay);
+      }
+    } else { d->setFont(AO_YAZI[1].f); d->drawStr(3, 20, "SENSOR YOK"); }
+    ikonAg(w - 1, 1, v);
+    if (!v.wifi || !v.sunucu) { d->setFont(AO_YAZI[3].f); const char* m = !v.wifi ? "WIFI YOK" : "SUNUCU YOK"; d->drawStr(w - 15 - d->getStrWidth(m), 7, m); }
+    d->setFont(AO_YAZI[3].f); d->drawStr(w - d->getStrWidth(v.sensor) - 1, 28, v.sensor);
+    // alt: uc kutucuk
+    int ty = 35, th = 28, gen[3] = {34, 40, w - 2 - 34 - 40 - 4}, x = 1;
+    for (int i = 0; i < 3; i++) {
+      int tw = gen[i]; if (i) x += gen[i - 1] + 2;
+      d->drawRFrame(x, ty, tw, th, 3);
+      d->setFont(AO_YAZI[4].f);
+      const char* lb = i == 0 ? "NEM" : i == 1 ? "HEDEF" : "KOMBI";
+      d->drawStr(x + (tw - d->getStrWidth(lb)) / 2, ty + 9, lb);
+      if (i == 0) { if (isnan(v.nem)) snprintf(s, sizeof(s), "--"); else snprintf(s, sizeof(s), "%%%d", (int)(v.nem + 0.5f)); }
+      else if (i == 1) hedefYaz(v, s, sizeof(s));
+      if (i < 2) { d->setFont(u8g2_font_helvB10_tr); d->drawStr(x + (tw - d->getStrWidth(s)) / 2, ty + 23, s); }
+      else { ikonAlev(x + 4, ty + 12, alevAcik(v)); d->setFont(AO_YAZI[3].f); d->drawStr(x + 16, ty + 22, kombiKisa(v)); }
+    }
+  }
+
+  void genisGrafik(const AoEkranVeri& v) {
+    char tb[12], s[12]; ayYaz(v, tb, sizeof(tb));
+    d->setFont(u8g2_font_helvB12_tr);
+    d->drawStr(0, 12, tb);
+    int tx = d->getStrWidth(tb);
+    if (v.taze) derece(tx + 2, 1, 16);
+    int e = egilim(v), ax = tx + 9;
+    if (e > 0) d->drawTriangle(ax, 10, ax + 3, 4, ax + 6, 10); else if (e < 0) d->drawTriangle(ax, 4, ax + 3, 10, ax + 6, 4);
+    d->setFont(AO_YAZI[2].f);
+    hedefYaz(v, s, sizeof(s));
+    int hw = d->getStrWidth(s), hx = w - 13 - hw - 16;
+    ikonHedef(hx + 1, 2); d->drawStr(hx + 14, 9, s);
+    ikonAg(w - 1, 1, v);
+    if (alevAcik(v)) ikonAlev(hx - 12, 0, true);
+    const int gx = 16, gy = 17, gb = h - 5, gh = gb - gy;           // cizim alani
+    d->drawVLine(gx - 2, gy, gh + 3); d->drawHLine(gx - 2, gb + 2, w - gx + 2);
+    int gecerli = 0;
+    for (uint8_t i = 0; i < sayi; i++) if (!isnan(gecmis[i])) gecerli++;
+    if (gecerli < 2) { d->setFont(AO_YAZI[3].f); d->drawStr(gx + 6, gy + gh / 2, "veri toplaniyor"); return; }
+    float mn = 1000, mx = -1000;
+    for (uint8_t i = 0; i < sayi; i++) { float t = gecmis[i]; if (isnan(t)) continue; if (t < mn) mn = t; if (t > mx) mx = t; }
+    if (!v.modKapali) { if (v.hedef < mn) mn = v.hedef; if (v.hedef > mx) mx = v.hedef; }
+    if (mx - mn < 2.0f) { float o = (2.0f - (mx - mn)) / 2; mn -= o; mx += o; }
+    d->setFont(AO_YAZI[4].f);
+    snprintf(s, sizeof(s), "%d", (int)(mx + 0.5f)); d->drawStr(gx - 4 - d->getStrWidth(s), gy + 6, s);
+    snprintf(s, sizeof(s), "%d", (int)(mn + 0.5f)); d->drawStr(gx - 4 - d->getStrWidth(s), gb + 1, s);
+    int gw = w - gx - 3, px = -1, py = -1, lx = -1, ly = -1;
+    for (uint8_t i = 0; i < sayi; i++) {
+      uint8_t k = (sayi < AO_EK_N) ? i : (ix + i) % AO_EK_N;
+      int x = gx + (int)((long)(AO_EK_N - sayi + i) * (gw - 1) / (AO_EK_N - 1));     // en yeni her zaman sagda
+      if (isnan(gecmis[k])) { px = -1; continue; }
+      int y = gb - (int)((gecmis[k] - mn) * (gh - 2) / (mx - mn));
+      if (!(x & 1)) for (int yy = y + 3; yy <= gb; yy += 3) d->drawPixel(x, yy);   // seyrek dolgu
+      if (px >= 0) d->drawLine(px, py, x, y); else d->drawPixel(x, y);
+      px = x; py = y; lx = x; ly = y;
+    }
+    for (int i = 1; i < 4; i++) { int x = gx + gw - 1 - i * 24 * (gw - 1) / (AO_EK_N - 1); if (x > gx) d->drawVLine(x, gb + 2, 2); }   // her 2 saatte bir isaret
+    if (!v.modKapali) { int hy = gb - (int)((v.hedef - mn) * (gh - 2) / (mx - mn)); for (int x = gx; x < w - 2; x += 5) d->drawHLine(x, hy, 2); }
+    if (lx >= 0) { d->setDrawColor(0); d->drawDisc(lx, ly, 3); d->setDrawColor(1); d->drawCircle(lx, ly, 3); d->drawDisc(lx, ly, 1); }
   }
 
   void yaziKayan(const char* s, bool sifirla) { if (sifirla) kayX = w; yaziKayanSabit(s); }

@@ -445,7 +445,7 @@ async function loadAlertPrefs() {
     const r = await api('/api/alerts');
     const box = $('#alert-prefs');
     box.textContent = '';
-    r.defs.forEach((d) => {
+    r.defs.filter((d) => d.key !== 'sistem' || isAdmin()).forEach((d) => {
       const lab = el('label');
       const cb = document.createElement('input');
       cb.type = 'checkbox';
