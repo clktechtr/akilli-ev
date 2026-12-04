@@ -1,6 +1,6 @@
 {
   "oda": {
-    "version": "2.6.0",
+    "version": "2.6.1",
     "file": "oda_unit.bin",
     "label": "Oda ünitesi",
     "notes": "İlk sürüm: kurulum sayfası ve panelden güncelleme",
@@ -10,7 +10,7 @@
     "rolAd": "Oda ünitesi (termostat: sıcaklık, ekran)"
   },
   "oda_pil": {
-    "version": "2.6.0",
+    "version": "2.6.1",
     "file": "oda_pil.bin",
     "label": "Pilli oda ünitesi (2×AA)",
     "notes": "İlk sürüm: kurulum sayfası ve panelden güncelleme",
@@ -20,7 +20,7 @@
     "rolAd": "Pilli oda ünitesi (2×AA)"
   },
   "oda_pil_li": {
-    "version": "2.6.0",
+    "version": "2.6.1",
     "file": "oda_pil_li.bin",
     "label": "Pilli oda ünitesi (18650 + bölücü)",
     "notes": "İlk sürüm: kurulum sayfası ve panelden güncelleme",

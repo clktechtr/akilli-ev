@@ -35,7 +35,7 @@
     ev1/oda/hedef    <-> "22.0" (retained)    ev1/kombi/durum, ev1/kombi/online <- (retained, sadece ekran icin)
 */
 
-#define AO_FW_VERSION   "2.6.0"
+#define AO_FW_VERSION   "2.6.1"
 #define AO_TYPE         "odapil"
 #define AO_DEFAULT_ID   "oda1"
 #define AO_DEFAULT_USER "oda"

@@ -2,6 +2,9 @@
 
 Her sürüm "## sürüm - tarih" başlığıyla başlar. Panelde "Güncelle" ekranında, kurulu sürümden yeni olan bölümler gösterilir.
 
+## 1.11.1 - 2026-12-04
+- Oda ünitesi 2.6.1: kombi simgesi gerçek alev şekline çevrildi (nem damlasından ayrıldı), konfor cetveline taban çizgisi eklendi.
+
 ## 1.11.0 - 2026-12-04
 - **Yönetici bildirimleri (telefon):** Sunucu sorunları (MQTT aracısı kapalı, TX6 aşırı ısınma, depolama/bellek azalması, uzun süre yüksek işlemci) 1 dakika sürerse yönetici hesabının telefonuna bildirim gelir; sorun düzelince "Düzeldi" bildirimi gelir. Ayarlar > Bildirimler'de "Sunucu sorunları" seçeneği yalnız yöneticide görünür. Bildirimin telefona ulaşması için TX6'nın internete çıkması gerekir.
 - **Oda ünitesi ekranları yenilendi (oda/pilli oda 2.6.0):** 128×64 OLED'de simgeli, daha okunaklı ve verimli yeni düzen: nem damlası, hedef nişanı, titreyen kombi alevi, Wi‑Fi/sunucu çubukları, sıcaklığın hedefe göre durduğunu gösteren konfor cetveli, sıcaklık eğilim oku; Detay görünümünde üç kutucuk; Grafik görünümünde eksen değerleri, saat işaretleri ve son ölçüm noktası. Güncelleme: Cihazlar > Oda ünitesi > Yazılım güncelleme.

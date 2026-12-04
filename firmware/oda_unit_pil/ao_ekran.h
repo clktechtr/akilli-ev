@@ -364,16 +364,16 @@ class AoEkran {
     d->drawCircle(x + 4, y + 4, 4); d->drawPixel(x + 4, y + 4);
     d->drawHLine(x - 1, y + 4, 3); d->drawHLine(x + 7, y + 4, 3); d->drawVLine(x + 4, y - 1, 3); d->drawVLine(x + 4, y + 7, 3);
   }
-  void ikonAlev(int x, int y, bool acik) {                                                                            // alev 9x12, yanarken titrer
-    if (acik) {
-      int sal = (kare / 2) % 2;
-      d->drawTriangle(x + 4 + sal, y, x, y + 7, x + 8, y + 7);
-      d->drawDisc(x + 4, y + 7, 4);
-      d->setDrawColor(0); d->drawDisc(x + 4, y + 8, 1); d->drawTriangle(x + 4, y + 5, x + 3, y + 8, x + 5, y + 8); d->setDrawColor(1);
-    } else {
-      d->drawLine(x + 4, y, x, y + 7); d->drawLine(x + 4, y, x + 8, y + 7);
-      d->drawCircle(x + 4, y + 7, 4, U8G2_DRAW_LOWER_LEFT | U8G2_DRAW_LOWER_RIGHT);
+  void ikonAlev(int x, int y, bool acik) {                                                                            // alev 9x12: yanarken dolu ve titrek, sonukken ana hat
+    static const char* const R[12] = {"....#....", "...##....", "..###..#.", "..####.##", ".#####.##", ".########",
+                                      ".########", ".########", "..#######", "..#######", "...#####.", "....###.."};
+    int sal = acik ? (kare / 2) % 2 : 0;
+    for (int r = 0; r < 12; r++) for (int c = 0; c < 9; c++) {
+      if (R[r][c] != '#') continue;
+      bool kenar = !acik && ((c == 0 || R[r][c - 1] != '#') || (c == 8 || R[r][c + 1] != '#') || (r == 0 || R[r - 1][c] != '#') || (r == 11 || R[r + 1][c] != '#'));
+      if (acik || kenar) d->drawPixel(x + c + ((sal && r < 3) ? (r == 0 ? -1 : 0) : 0), y + r);
     }
+    if (acik) { d->setDrawColor(0); d->drawVLine(x + 4, y + 8, 3); d->drawPixel(x + 4, y + 7); d->setDrawColor(1); }
   }
   void ikonAg(int xr, int y, const AoEkranVeri& v) {                                                                  // dort cubuk, sag hizali
     int lvl = !v.wifi ? 0 : !v.sunucu ? 2 : 4, x = xr - 11;
@@ -397,6 +397,7 @@ class AoEkran {
   // konfor cetveli: orta cizgi hedef, isaretci sicakligin hedefe gore (+-3 derece) konumu
   void konfor(const AoEkranVeri& v, int y) {
     int x0 = 4, x1 = w - 5, cx = (x0 + x1) / 2;
+    d->drawHLine(x0, y + 3, x1 - x0 + 1);
     for (int i = -3; i <= 3; i++) { int tx = cx + i * (x1 - cx) / 3; if (i == 0) d->drawVLine(tx, y, 7); else d->drawVLine(tx, y + 2, 3); }
     if (!v.taze) return;
     float dl = v.t - v.hedef; if (dl < -3) dl = -3; if (dl > 3) dl = 3;
