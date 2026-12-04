@@ -158,6 +158,7 @@ async function startApp() {
 // ------------------------------------------------------------ gorunumler
 function showView(name) {
   currentView = name;
+  document.body.dataset.view = name;
   $$('.view').forEach((v) => { v.hidden = v.id !== 'v-' + name; });
   $$('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.view === name));
   if (name === 'home') { loadHistory(); loadStats(); }
@@ -1790,6 +1791,7 @@ function wInit() {
   $$('#wgrid > [data-w]').forEach((e) => { wPool[e.dataset.w] = e; });
   wLoad();
   wApply();
+  { const row = $('.home-bar .row'), hr = $('.hd-right'); if (row && hr && !row.classList.contains('hd-edit')) { row.classList.add('hd-edit'); hr.insertBefore(row, hr.firstChild); } }
   $('#home-edit').addEventListener('click', () => { wEditing = !wEditing; wApply(); if (wEditing && !devices.length) loadDevices(true); });
   $('#home-add').addEventListener('click', () => { if (!devices.length) loadDevices(true).then(wSheet); else wSheet(); });
   $('#home-reset').addEventListener('click', () => { if (confirm('Ana ekran varsayılan düzene dönsün mü?')) { wLayout = wDefault(); wSave(); wApply(); } });

@@ -2,6 +2,10 @@
 
 Her sürüm "## sürüm - tarih" başlığıyla başlar. Panelde "Güncelle" ekranında, kurulu sürümden yeni olan bölümler gösterilir.
 
+## 1.12.0 - 2026-12-04
+- **Arayüz yenilendi:** Başlık tek satır, "Düzenle" düğmesi başlığın sağında. Telefonda ana ekrandaki kadran küçüldü; sıcaklık, hedef, ±0,1 düğmeleri ve mod seçimi ilk ekranda görünüyor. Tabletteki kadran kartı dikeyde ortalandı, boş alan kalmadı.
+- Kartlar, düğmeler ve durum rozetleri tutarlı hâle geldi: ince üst ışık, yumuşak gölge, basınca küçülme, net odak çerçevesi, 44 px dokunma yüksekliği. Alt sekme çubuğunda etkin sekme parlıyor. Açık ve koyu temada denendi.
+
 ## 1.11.1 - 2026-12-04
 - Oda ünitesi 2.6.1: kombi simgesi gerçek alev şekline çevrildi (nem damlasından ayrıldı), konfor cetveline taban çizgisi eklendi.
 

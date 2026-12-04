@@ -519,3 +519,81 @@ main { padding-top: 2px; }
 #log-card .row.between { flex-wrap: wrap; gap: 8px; }
 #log-lvl { max-width: 100%; overflow-x: auto; }
 #log-lvl button { white-space: nowrap; }
+
+/* ================= 1.12: profesyonel uygulama görünümü (yoğunluk, tutarlılık, dokunma hissi) ================= */
+:root { --r-card: 16px; --shadow-1: 0 1px 2px rgba(0,0,0,.25), 0 6px 18px -8px rgba(0,0,0,.35); --lift: color-mix(in srgb, var(--surface) 96%, #fff); }
+html { -webkit-tap-highlight-color: transparent; }
+::selection { background: color-mix(in srgb, var(--brand) 35%, transparent); }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 8px; }
+button, .btn, .mini, select, input { transition: background-color .15s, color .15s, transform .12s, box-shadow .15s, border-color .15s; }
+button:active:not(:disabled) { transform: scale(0.97); }
+
+/* kartlar: ince üst ışık + çerçeve + yumuşak gölge */
+.card, .w { background: linear-gradient(180deg, var(--lift), var(--surface) 60%); box-shadow: 0 0 0 1px var(--line), var(--shadow-1); }
+.w { padding: 14px; }
+.label, .w-name { letter-spacing: -0.005em; }
+.view-title { font-size: 21px; letter-spacing: -0.02em; }
+.page-top { margin: 2px 0 0; }
+
+/* başlık: tek satır; Düzenle başlığın sağında */
+header { align-items: center; padding-bottom: 4px; }
+#greet { font-size: 12.5px; line-height: 1.2; }
+.title { font-size: 20px; }
+.hd-right { gap: 8px; }
+.hd-right .hd-edit { display: flex; gap: 6px; order: 5; }
+body:not([data-view="home"]) .hd-edit { display: none; }
+.hd-edit .mini { background: var(--surface-2); box-shadow: 0 0 0 1px var(--line); padding: 8px 14px; font-weight: 650; }
+body[data-view="home"] #home-edit { color: var(--brand); }
+.home-bar:not(:has(#home-hint:not(:empty))) { display: none; }
+.fs { display: none; }
+
+/* telefon: kadran küçülür, ayar düğmeleri ilk ekranda görünür */
+@media (max-width: 899px) {
+  .w[data-w="termostat"] { padding: 10px 12px 12px; }
+  .dial-box { width: min(100%, 232px); }
+  .hero-temp { font-size: clamp(48px, 15vw, 62px); }
+  .dial-sub { font-size: 12.5px; margin-top: 3px; }
+  .dial-target { font-size: 13.5px; }
+  .dial-target b { font-size: 18px; }
+  #last-seen { display: none; }
+  .tiles { margin-top: 8px; gap: 6px; }
+  .tile { padding: 8px 10px; background: var(--surface-2); }
+  .tile b { font-size: 15px; }
+  .badges { margin-top: 8px; gap: 6px; }
+  .badge { background: var(--surface-2); }
+  .wgrid { gap: 10px; }
+}
+
+/* tablet: kadran kartı dikeyde ortalanır, boşluk kalmaz */
+@media (min-width: 900px) {
+  .hd-right .hd-edit { order: 0; }
+  .w[data-w="termostat"] .stage { height: 100%; display: flex; flex-direction: column; justify-content: center; }
+  .w { padding: 20px; }
+  .tile { box-shadow: 0 0 0 1px var(--line); }
+}
+
+/* kontroller */
+.btn { min-height: 44px; font-weight: 650; }
+.btn.primary { box-shadow: 0 1px 0 rgba(255,255,255,.18) inset, 0 6px 14px -6px color-mix(in srgb, var(--brand) 70%, transparent); }
+.btn.primary:hover { filter: brightness(1.06); }
+.mini:hover { background: color-mix(in srgb, var(--surface-2) 85%, var(--text)); }
+select, input:not([type=checkbox]):not([type=radio]):not([type=range]) { min-height: 44px; border-radius: 10px; }
+select:focus, input:focus { outline: none; box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 55%, transparent); }
+.badge { border: 1px solid var(--line); }
+.badge.ok { background: color-mix(in srgb, var(--ok) 12%, var(--surface)); border-color: color-mix(in srgb, var(--ok) 25%, transparent); }
+.badge.bad { background: color-mix(in srgb, var(--bad) 12%, var(--surface)); border-color: color-mix(in srgb, var(--bad) 25%, transparent); }
+
+/* alt gezinme: etkin sekme için yumuşak hap */
+#tabs button { font-size: 11px; }
+@media (max-width: 899px) {
+  #tabs button.on svg { transform: translateY(-1px); }
+  #tabs button.on::before { left: 32%; right: 32%; height: 3px; border-radius: 0 0 3px 3px; box-shadow: 0 0 12px var(--brand); }
+}
+
+/* cihaz satırları: tek tip, sağda durum, dokunma hedefi geniş */
+.devrow { min-height: 64px; }
+.devrow:active { background: var(--surface-2); }
+
+/* ince kaydırma çubuğu */
+@media (hover: hover) { * { scrollbar-width: thin; scrollbar-color: var(--surface-2) transparent; } }
+@media (min-width: 900px) { #tabs button { font-size: 14.5px; } .tile b { font-size: 16.5px; } }
