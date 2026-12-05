@@ -13,7 +13,7 @@
 
   MQTT konulari (ev1 = ev kodu, kod = cihaz kodu): ev1/cihaz/kod/{donanim,kur,fw,fwdurum,kurdurum,online}
 */
-#define AO_FW_VERSION   "1.1.0"
+#define AO_FW_VERSION   "1.2.0"
 #define AO_TYPE         "temel"
 #define AO_DEFAULT_ID   "yeni"
 #define AO_DEFAULT_USER "cihaz"
@@ -98,7 +98,7 @@ static void handleKur() {
 void setup() {
   Serial.begin(115200);
   aoBegin();
-  if (ESP.getFlashChipRealSize() > 1048576UL) aoLedSet(16, true);   // ESP-12 kart LED'i
+  if (ESP.getFlashChipRealSize() > 1048576UL) aoLedSet(16, true, 2);   // ESP-12 kart LED'i (GPIO16 NodeMCU, GPIO2 cıplak modul / Wemos)
   if (LittleFS.exists("/baglanti.bak")) {                               // yarim kalmis kurulum: eski ayari geri getir
     LittleFS.remove("/baglanti.txt"); LittleFS.rename("/baglanti.bak", "/baglanti.txt");
     LittleFS.remove(AO_OPT_FILE);

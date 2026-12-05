@@ -46,7 +46,7 @@
 // Wi-Fi / sunucu / parola burada YOK: cihazin kurulum sayfasindan girilir (yukaridaki aciklama).
 // (Kendi cihazini kodla sabitlemek istersen: #define DEFAULT_WIFI_SSID "..", DEFAULT_WIFI_PASS, DEFAULT_MQTT_HOST,
 //  DEFAULT_MQTT_PASS, DEFAULT_OTA_PASS satirlarini buraya ekle. Ilk acilista hafizaya yazilir. Paylasilan .bin'de BOS birak.)
-#define AO_FW_VERSION    "2.4.0"
+#define AO_FW_VERSION    "2.5.0"
 #define AO_TYPE          "kombi"
 #define AO_DEFAULT_ID    "kombi1"
 #define AO_DEFAULT_USER  "kombi"
@@ -67,7 +67,7 @@
 
 #define DEFAULT_HIST     0.3f                 // ayar gelene kadar kullanilan histerezis
 #define DEFAULT_IV_S     60U                  // olcumde "iv" yoksa varsayilan aralik (sn)
-#define SERIAL_DEBUG     true                 // Seri Monitor (115200) mesajlari: sorun ararken ac, sorun yoksa false yap
+#define SERIAL_DEBUG     false                // true: Seri Monitor (115200) mesajlari acilir ama ESP-01 uzerindeki mavi LED (GPIO1/TX) durum gostermez
 // ===============================================================
 
 // NOT: Bu yapi (struct) dosyanin ust kismindadir. Arduino IDE fonksiyon bildirimlerini otomatik uretir ve
@@ -318,6 +318,9 @@ void setup() {
   Serial.println();
   Serial.println(F("Kombi unitesi basliyor"));
 #endif
+#if !SERIAL_DEBUG
+  aoLedSet(1, true);                            // ESP-01 mavi LED'i GPIO1 (TX): baglanti durumu, role aciksa surekli yanar
+#endif
   // Once role pinini KAPALI seviyeye al, sonra cikis yap (acilista tikirdamasin)
   digitalWrite(RELAY_PIN, RELAY_ACTIVE_LOW ? HIGH : LOW);
   pinMode(RELAY_PIN, OUTPUT);
@@ -347,6 +350,9 @@ void loop() {
   aoLoop(WiFi.status() == WL_CONNECTED);
   otaLoop();
   connectMqtt();
+#if !SERIAL_DEBUG
+  aoLedLoop(WiFi.status() == WL_CONNECTED, mqtt.connected(), relayOn);
+#endif
   if (mqtt.connected()) mqtt.loop();
   if (fwPendingSet) {                          // sunucudan yazilim guncelleme komutu (once role kapanir)
     fwPendingSet = false;

@@ -385,19 +385,27 @@ static void aoWifiBegin() {
 
 // ---- durum LED'i: yavas yanip sonme = kurulum agi, cok hizli = Wi-Fi'a baglaniyor,
 //      cift kisa yanip sonme = Wi-Fi var ama sunucuya baglanamadi / eslesme bekliyor, bagliyken 3 sn'de bir kisa nabiz
-static int aoLedPin = -1; static bool aoLedLow = true;
-static void aoLedSet(int pin, bool low) {
-  aoLedPin = (pin >= 0 && pin <= 16 && !(pin >= 6 && pin <= 11)) ? pin : -1; aoLedLow = low;
+// Iki LED destekler: ESP-12 kartlarinda LED ya GPIO16 (NodeMCU) ya GPIO2 (cıplak modul, Wemos) uzerindedir; ikisi de ayni deseni gosterir.
+static int aoLedPin = -1, aoLedPin2 = -1; static bool aoLedLow = true, aoLed2Ok = true;
+static int aoLedGood(int pin) { return (pin >= 0 && pin <= 16 && !(pin >= 6 && pin <= 11)) ? pin : -1; }
+static void aoLedSet(int pin, bool low, int pin2 = -1) {
+  aoLedPin = aoLedGood(pin); aoLedPin2 = aoLedGood(pin2); aoLedLow = low;
+  if (aoLedPin2 == aoLedPin) aoLedPin2 = -1;
   if (aoLedPin >= 0) { pinMode(aoLedPin, OUTPUT); digitalWrite(aoLedPin, aoLedLow ? HIGH : LOW); }
+  if (aoLedPin2 >= 0) { pinMode(aoLedPin2, OUTPUT); digitalWrite(aoLedPin2, aoLedLow ? HIGH : LOW); }
 }
+// ikinci LED pini baska is icin kullaniliyorsa (ornek: DHT veri pini) kapatilir
+static void aoLed2Enable(bool ok) { aoLed2Ok = ok; }
 static void aoLedLoop(bool wifiUp, bool mqttUp, bool idleOn = false) {
-  if (aoLedPin < 0) return;
+  if (aoLedPin < 0 && aoLedPin2 < 0) return;
   unsigned long n = millis(); bool on;
   if (aoPortal) on = ((n / 500) % 2) == 0;
   else if (!wifiUp) on = ((n / 100) % 2) == 0;
   else if (!mqttUp) { unsigned long t = n % 1600; on = (t < 120) || (t > 300 && t < 420); }
   else on = idleOn ? true : ((n % 3000) < 60);
-  digitalWrite(aoLedPin, (on ^ aoLedLow) ? HIGH : LOW);
+  int lv = (on ^ aoLedLow) ? HIGH : LOW;
+  if (aoLedPin >= 0) digitalWrite(aoLedPin, lv);
+  if (aoLedPin2 >= 0 && aoLed2Ok) digitalWrite(aoLedPin2, lv);
 }
 
 static void aoBegin() {

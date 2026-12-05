@@ -15,7 +15,7 @@
   MQTT konulari (ev1 = ev kodu, kod = cihaz kodu): ev1/cihaz/kod/{komut,durum,olcum,online,bilgi,fw,fwdurum}
     komut <- "ON"/"OFF"/"TOGGLE"     durum -> "ON"/"OFF" (retained)     olcum -> {"t":23.4,"h":45.1}
 */
-#define AO_FW_VERSION   "2.4.0"
+#define AO_FW_VERSION   "2.5.0"
 #define AO_TYPE         "cihaz"
 #define AO_DEFAULT_ID   "priz1"
 #define AO_DEFAULT_USER "cihaz"
@@ -42,6 +42,7 @@ static const AoOpt OPTS[] = {
   {"anahtar_pin","Harici duvar anahtari pini (yoksa -1)", "-1", nullptr},
   {"led_pin",    "Durum LED pini (yoksa -1)", "-1", nullptr},
   {"led_low",    "LED dusuk seviyede yanar", "evet", "evet|hayir"},
+  {"led2_pin",   "Ikinci LED pini (yoksa -1)", "-1", nullptr},
   {"sensor",     "Sensor", "yok", "yok|ds18b20|dht11|dht22|aht10|sht3x"},
   {"sensor_pin", "DS18B20 / DHT veri pini", "0", nullptr},
   {"sda",        "I2C SDA pini (AHT10, SHT3x, ekran)", "4", nullptr},
@@ -57,10 +58,10 @@ static const AoPreset PRESETS[] = {
   {"Sonoff Mini / Mini R2",           "rol_pin=12;rol_low=hayir;dugme_pin=0;anahtar_pin=4;led_pin=13;led_low=evet;sensor=yok;ekran=yok"},
   {"ESP-01 + role (GPIO2)",           "rol_pin=2;rol_low=evet;dugme_pin=-1;anahtar_pin=-1;led_pin=-1;sensor=yok;ekran=yok"},
   {"ESP-01 + role (GPIO2) + DS18B20 (GPIO0)", "rol_pin=2;rol_low=evet;dugme_pin=-1;anahtar_pin=-1;led_pin=-1;sensor=ds18b20;sensor_pin=0;ekran=yok"},
-  {"ESP-12 + role (GPIO12) + AHT10",  "rol_pin=12;rol_low=evet;dugme_pin=13;anahtar_pin=-1;led_pin=-1;sensor=aht10;sda=4;scl=5;ekran=yok"},
-  {"ESP-12 sadece sensor: AHT10",     "rol_pin=-1;dugme_pin=-1;anahtar_pin=-1;led_pin=-1;sensor=aht10;sda=4;scl=5;ekran=yok"},
-  {"ESP-12 sadece sensor: DS18B20",   "rol_pin=-1;dugme_pin=-1;anahtar_pin=-1;led_pin=-1;sensor=ds18b20;sensor_pin=14;ekran=yok"},
-  {"ESP-12 + OLED(1.3\") + AHT10",    "rol_pin=-1;dugme_pin=-1;anahtar_pin=-1;led_pin=-1;sensor=aht10;sda=4;scl=5;ekran=sh1106"},
+  {"ESP-12 + role (GPIO12) + AHT10",  "rol_pin=12;rol_low=evet;dugme_pin=13;anahtar_pin=-1;led_pin=16;led2_pin=2;sensor=aht10;sda=4;scl=5;ekran=yok"},
+  {"ESP-12 sadece sensor: AHT10",     "rol_pin=-1;dugme_pin=-1;anahtar_pin=-1;led_pin=16;led2_pin=2;sensor=aht10;sda=4;scl=5;ekran=yok"},
+  {"ESP-12 sadece sensor: DS18B20",   "rol_pin=-1;dugme_pin=-1;anahtar_pin=-1;led_pin=16;led2_pin=2;sensor=ds18b20;sensor_pin=14;ekran=yok"},
+  {"ESP-12 + OLED(1.3\") + AHT10",    "rol_pin=-1;dugme_pin=-1;anahtar_pin=-1;led_pin=16;led2_pin=2;sensor=aht10;sda=4;scl=5;ekran=sh1106"},
 };
 
 #if USE_TLS
@@ -76,7 +77,7 @@ static char tDon[72], tDkom[72], tDdur[72];
 static char donPending[260]; static bool donPendingSet = false;
 
 // donanim (kurulum sayfasindan okunur)
-static int pRelay = -1, pBtn = -1, pSw = -1, pLed = -1, pData = -1, pSda = 4, pScl = 5;
+static int pRelay = -1, pBtn = -1, pSw = -1, pLed = -1, pLed2 = -1, pData = -1, pSda = 4, pScl = 5;
 static bool relayLow = true, ledLow = true, relayBootOn = false;
 static unsigned long autoOffMs = 0, periodMs = 30000UL;
 static float tempOffset = 0;
@@ -209,7 +210,7 @@ static void switchLoop() {
 }
 
 static void ledLoop() {
-  if (pLed < 0) return;
+  if (pLed < 0 && pLed2 < 0) return;
   unsigned long now = millis();
   if (now - lastLed < 100) return;
   lastLed = now;
@@ -253,7 +254,7 @@ static void applyHardware() {
   pRelay = aoOptInt("rol_pin", -1); relayLow = aoOptIs("rol_low", "evet"); relayBootOn = aoOptIs("rol_acilis", "acik");
   autoOffMs = (unsigned long)max(0, aoOptInt("oto_kapat", 0)) * 1000UL;
   pBtn = aoOptInt("dugme_pin", -1); pSw = aoOptInt("anahtar_pin", -1);
-  pLed = aoOptInt("led_pin", -1); ledLow = aoOptIs("led_low", "evet");
+  pLed = aoOptInt("led_pin", -1); pLed2 = aoOptInt("led2_pin", -1); ledLow = aoOptIs("led_low", "evet");
   pData = aoOptInt("sensor_pin", 0); pSda = aoOptInt("sda", 4); pScl = aoOptInt("scl", 5);
   periodMs = (unsigned long)constrain(aoOptInt("periyot", 30), 5, 3600) * 1000UL;
   tempOffset = aoOptFloat("ofset", 0);
@@ -261,6 +262,7 @@ static void applyHardware() {
   if (!goodInPin(pBtn)) pBtn = -1;
   if (!goodInPin(pSw)) pSw = -1;
   if (!goodPin(pLed)) pLed = -1;
+  if (!goodPin(pLed2) || pLed2 == pRelay || pLed2 == pBtn || pLed2 == pSw || pLed2 == pData || pLed2 == pSda || pLed2 == pScl) pLed2 = -1;   // baska is icin kullanilan pin LED olmaz
   if (!goodPin(pSda)) pSda = 4;
   if (!goodPin(pScl)) pScl = 5;
   const char* s = aoOpt("sensor");
@@ -289,7 +291,7 @@ void setup() {
   if (pRelay >= 0) { digitalWrite(pRelay, (relayBootOn ^ relayLow) ? HIGH : LOW); pinMode(pRelay, OUTPUT); setRelay(relayBootOn); }
   if (pBtn >= 0) pinMode(pBtn, INPUT_PULLUP);
   if (pSw >= 0) pinMode(pSw, INPUT_PULLUP);
-  aoLedSet(pLed, ledLow);
+  aoLedSet(pLed, ledLow, pLed2);
   sensorBegin();
   if (dispKind) {
     Wire.begin(pSda, pScl);

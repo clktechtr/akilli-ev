@@ -46,7 +46,7 @@
 //   Panelden yazilim guncelleme: Ayarlar > Cihaz yazilimi.
 // (Kodla sabitlemek istersen DEFAULT_WIFI_SSID, DEFAULT_WIFI_PASS, DEFAULT_MQTT_HOST, DEFAULT_MQTT_PASS, DEFAULT_OTA_PASS tanimla;
 //  ilk acilista hafizaya yazilir. Paylasilan .bin'de BOS birak.)
-#define AO_FW_VERSION    "2.6.1"
+#define AO_FW_VERSION    "2.7.0"
 #define AO_TYPE          "oda"
 #define AO_DEFAULT_ID    "oda1"
 #define AO_DEFAULT_USER  "oda"
@@ -159,6 +159,7 @@ static DHT* gDht = nullptr;
 static const AoOpt OPTS[] = {
   AO_ODA_OPT_ROWS,
   {"led_pin", "Durum LED pini (yoksa -1)", "16", nullptr},
+  {"led2_pin", "Ikinci LED pini (yoksa -1; ESP-12 cipinde 2)", "2", nullptr},
   {"led_low", "LED dusuk seviyede yanar", "evet", "evet|hayir"}
 };
 static const AoPreset PRESETS[] = { AO_ODA_PRESET_ROWS };
@@ -186,7 +187,8 @@ static void applyHardware() {
   if (aoGoodPin(v = aoOptInt("dht_pin", 2))) PIN_DHT = v;
   if (aoGoodPin(v = aoOptInt("btn_ust", 12)) && v != 16) PIN_BTN_UP = v;
   if (aoGoodPin(v = aoOptInt("btn_alt", 13)) && v != 16) PIN_BTN_DOWN = v;
-  aoLedSet(aoOptInt("led_pin", 16), aoOptIs("led_low", "evet"));
+  if (aoOptIs("ekran", "pcd8544")) aoLedSet(-1, true, -1);          // Nokia ekran DC=16 / RST=2 pinlerini kullanir: LED kapali
+  else aoLedSet(aoOptInt("led_pin", 16), aoOptIs("led_low", "evet"), aoOptInt("led2_pin", 2));
   oneWire.begin(PIN_DS18B20);
   gDht = new DHT(PIN_DHT, DHT11);
   btnUp.pin = PIN_BTN_UP;
@@ -563,6 +565,7 @@ void loop() {
   aoLoop(WiFi.status() == WL_CONNECTED);
   otaLoop();
   connectMqtt();
+  aoLed2Enable(!(ayar.sensor == "dht11" || ayar.sensor == "dht22") && PIN_BTN_UP != 2 && PIN_BTN_DOWN != 2 && PIN_SDA != 2 && PIN_SCL != 2 && PIN_DS18B20 != 2);
   aoLedLoop(WiFi.status() == WL_CONNECTED, mqtt.connected());
   if (mqtt.connected()) mqtt.loop();
   if (donPendingSet) {                    // panelden donanim ayari (ekran, sensor, pin...)

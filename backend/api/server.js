@@ -773,14 +773,36 @@ async function sendPush(subs, payload) {
   return sent;
 }
 
+// lvl: kritik (hemen ilgilen), uyari (en kisa surede bak), bilgi. go: bildirime dokununca acilacak sayfa.
 const ALERTS = [
-  { key: 'oda_offline', label: 'Oda ünitesi çevrimdışı', delay: 120 },
-  { key: 'kombi_offline', label: 'Kombi ünitesi çevrimdışı', delay: 180 },
-  { key: 'batt_low', label: 'Oda ünitesi pili azaldı (%15 altı)', delay: 0 },
-  { key: 'sensor_err', label: 'Sıcaklık sensörü hatası', delay: 600 },
-  { key: 'freeze', label: 'Oda sıcaklığı 5 °C altına düştü (donma riski)', delay: 300 },
-  { key: 'sistem', label: 'Sunucu sorunları: MQTT, ısınma, depolama, bellek (yalnız yönetici)', delay: 0 },
+  { key: 'freeze', label: 'Oda sıcaklığı 5 °C altına düştü (donma riski)', title: 'Donma riski', desc: 'Oda 5 °C altına inerse', grp: 'Güvenlik', lvl: 'kritik', go: 'home', delay: 300 },
+  { key: 'sensor_err', label: 'Sıcaklık sensörü hatası', title: 'Sensör hatası', desc: 'Ölçüm alınamazsa; kombi güvenlik için kapanır', grp: 'Güvenlik', lvl: 'kritik', go: 'dev', delay: 600 },
+  { key: 'oda_offline', label: 'Oda ünitesi çevrimdışı', title: 'Oda ünitesi çevrimdışı', desc: 'Ölçümler gelmezse', grp: 'Cihaz bağlantısı', lvl: 'uyari', go: 'dev', delay: 120 },
+  { key: 'kombi_offline', label: 'Kombi ünitesi çevrimdışı', title: 'Kombi ünitesi çevrimdışı', desc: 'Kombi rölesine ulaşılamazsa', grp: 'Cihaz bağlantısı', lvl: 'uyari', go: 'dev', delay: 180 },
+  { key: 'batt_low', label: 'Oda ünitesi pili azaldı (%15 altı)', title: 'Pil azaldı', desc: 'Pilli oda ünitesi %15 altına inerse', grp: 'Cihaz bağlantısı', lvl: 'uyari', go: 'dev', delay: 0 },
+  { key: 'sistem', label: 'Sunucu sorunları: MQTT, ısınma, depolama, bellek (yalnız yönetici)', title: 'Sunucu sorunları', desc: 'MQTT, TX6 ısınması, depolama ve bellek (yalnız yönetici)', grp: 'Sunucu', lvl: 'uyari', go: 'set', delay: 0 },
 ];
+const ALERT_BY_KEY = Object.fromEntries(ALERTS.map((a) => [a.key, a]));
+// Bildirim gecmisi (son 80): panelde bildirim merkezinde gorunur. Yonetici-ozel kayitlar yalniz yoneticiye gosterilir.
+const notifCache = new Map();
+function notifList(home) {
+  if (!notifCache.has(home.id)) {
+    let a = [];
+    try { const r = q.kvGet.get(`notif:${home.id}`); a = r ? JSON.parse(r.val) : []; } catch { a = []; }
+    notifCache.set(home.id, Array.isArray(a) ? a : []);
+  }
+  return notifCache.get(home.id);
+}
+function notifLog(home, e) {
+  const a = notifList(home);
+  a.unshift({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), ts: Date.now(), ...e });
+  if (a.length > 80) a.length = 80;
+  try { q.kvSet.run(`notif:${home.id}`, JSON.stringify(a), Math.floor(Date.now() / 1000)); } catch { /* yoksay */ }
+}
+const pushBody = (key, kind, title, body) => {
+  const A = ALERT_BY_KEY[key] || {};
+  return { title, body, tag: key, lvl: kind === 'off' ? 'bilgi' : (A.lvl || 'uyari'), url: '#' + (A.go || 'home'), ts: Date.now() };
+};
 const alertPrefs = (home) => {
   const r = q.kvGet.get(`alerts:${home.id}`);
   let p = {};
@@ -850,16 +872,16 @@ function checkAlerts() {
       if (res.r === 'on') {
         if (stt.since === null) stt.since = Date.now();
         if (!stt.active && !grace && Date.now() - stt.since >= A.delay * 1000 * ALERT_DELAY_SCALE) {
-          stt.active = true;
+          stt.active = true; stt.at = Date.now();
           stt.text = { title: res.title, body: res.body };
-          if (prefs[A.key]) sendPush(q.subsByHome.all(home.id), { title: res.title, body: res.body, tag: A.key }).catch(() => {});
+          if (prefs[A.key]) { notifLog(home, { key: A.key, kind: 'on', lvl: A.lvl, title: res.title, body: res.body }); sendPush(q.subsByHome.all(home.id), pushBody(A.key, 'on', res.title, res.body)).catch(() => {}); }
           console.log(`[uyari] ${home.prefix} ${A.key}: ${res.title}`);
         } else if (stt.active) stt.text = { title: res.title, body: res.body };
       } else if (res.r === 'off') {
         stt.since = null;
         if (stt.active) {
           stt.active = false; stt.text = null;
-          if (res.clear && prefs[A.key]) sendPush(q.subsByHome.all(home.id), { ...res.clear, tag: A.key }).catch(() => {});
+          if (res.clear && prefs[A.key]) { notifLog(home, { key: A.key, kind: 'off', lvl: 'bilgi', title: res.clear.title, body: res.clear.body }); sendPush(q.subsByHome.all(home.id), pushBody(A.key, 'off', res.clear.title, res.clear.body)).catch(() => {}); }
           console.log(`[uyari] ${home.prefix} ${A.key}: bitti`);
         }
       }
@@ -876,21 +898,21 @@ function checkSysAlerts() {
     const stt = sysState.get(title) || { since: Date.now(), sent: false };
     if (!stt.sent && Date.now() - stt.since >= 60000 * ALERT_DELAY_SCALE) {
       stt.sent = true;
-      for (const home of homesByPrefix.values()) if (alertPrefs(home).sistem) sendPush(q.subsAdmin.all(home.id), { title: a.title, body: a.body, tag: 'sys-' + title }).catch(() => {});
+      for (const home of homesByPrefix.values()) if (alertPrefs(home).sistem) { notifLog(home, { key: 'sistem', kind: 'on', lvl: 'uyari', admin: true, title: a.title, body: a.body }); sendPush(q.subsAdmin.all(home.id), { ...pushBody('sistem', 'on', a.title, a.body), tag: 'sys-' + title }).catch(() => {}); }
     }
     sysState.set(title, stt);
   }
   for (const [title, stt] of sysState) {
     if (cur.has(title)) continue;
     sysState.delete(title);
-    if (stt.sent) for (const home of homesByPrefix.values()) if (alertPrefs(home).sistem) sendPush(q.subsAdmin.all(home.id), { title: 'Düzeldi: ' + title, body: 'Sunucu sorunu giderildi.', tag: 'sys-' + title }).catch(() => {});
+    if (stt.sent) for (const home of homesByPrefix.values()) if (alertPrefs(home).sistem) { notifLog(home, { key: 'sistem', kind: 'off', lvl: 'bilgi', admin: true, title: 'Düzeldi: ' + title, body: 'Sunucu sorunu giderildi.' }); sendPush(q.subsAdmin.all(home.id), { ...pushBody('sistem', 'off', 'Düzeldi: ' + title, 'Sunucu sorunu giderildi.'), tag: 'sys-' + title }).catch(() => {}); }
   }
 }
 setInterval(() => { checkAlerts(); checkSysAlerts(); }, Number(process.env.ALERT_TICK_SEC ?? 15) * 1000).unref();
 function activeAlerts(home) {
   const prefs = alertPrefs(home);
   return ALERTS.filter((A) => prefs[A.key] && (alertState.get(`${home.id}:${A.key}`) || {}).active)
-    .map((A) => ({ key: A.key, ...alertState.get(`${home.id}:${A.key}`).text }));
+    .map((A) => { const st0 = alertState.get(`${home.id}:${A.key}`); return { key: A.key, lvl: A.lvl, go: A.go, at: st0.at || null, ...st0.text }; });
 }
 
 // ---------------------------------------------------------------- express
@@ -1047,7 +1069,7 @@ app.get('/api/state', auth, wrap((req, res) => {
     },
     hedef: home.hedef,
     ayar: parseAyar(home.ayar),
-    alerts: [...activeAlerts(home), ...(req.user && req.user.role === 'admin' ? sistem.alerts() : [])],
+    alerts: [...activeAlerts(home), ...(req.user && req.user.role === 'admin' ? sistem.alerts().map((x) => ({ key: 'sistem', lvl: 'uyari', go: 'set', at: null, ...x })) : [])],
     zaman: Date.now(),
     away: (() => { const a = getAway(home); return a ? { until: a.until, hedef: a.hedef } : null; })(),
     cihazlar,
@@ -1328,15 +1350,27 @@ app.post('/api/push/test', auth, wrap(async (req, res) => {
   const home = homeOf(req);
   const subs = q.subsByUser.all(req.user.id, home.id);
   if (!subs.length) throw httpErr(400, 'Bu hesapta bildirim açık cihaz yok');
-  const sent = await sendPush(subs, { title: 'Akıllı Ev', body: 'Test bildirimi: bildirimler çalışıyor.', tag: 'test' });
+  const sent = await sendPush(subs, { title: 'Bildirimler çalışıyor', body: 'Bu cihaz uyarıları anında alacak.', tag: 'test', lvl: 'bilgi', url: '#home', ts: Date.now() });
   res.json({ sent, total: subs.length });
 }));
 app.get('/api/alerts', auth, wrap((req, res) => {
   const home = homeOf(req);
   res.json({
-    defs: ALERTS.map((a) => ({ key: a.key, label: a.label })), prefs: alertPrefs(home),
+    defs: ALERTS.map((a) => ({ key: a.key, label: a.label, title: a.title, desc: a.desc, grp: a.grp, lvl: a.lvl })), prefs: alertPrefs(home),
     active: activeAlerts(home), devices: q.subsByUser.all(req.user.id, home.id).length,
   });
+}));
+app.get('/api/bildirimler', auth, wrap((req, res) => {
+  const home = homeOf(req);
+  const admin = req.user && req.user.role === 'admin';
+  const items = notifList(home).filter((n) => !n.admin || admin).slice(0, 60);
+  res.json({ items, now: Date.now() });
+}));
+app.delete('/api/bildirimler', auth, adminOnly, wrap((req, res) => {
+  const home = homeOf(req);
+  notifCache.set(home.id, []);
+  q.kvSet.run(`notif:${home.id}`, '[]', Math.floor(Date.now() / 1000));
+  res.json({ ok: true });
 }));
 app.post('/api/alerts', auth, wrap((req, res) => {
   const home = homeOf(req);

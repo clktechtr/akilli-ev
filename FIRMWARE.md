@@ -107,3 +107,17 @@ Pilli cihaz uykuda olduğundan komut **saklı bırakılır**, cihaz bir sonraki 
 
 ### Henüz yok (ürün gamı için sıradaki işler)
 Enerji ölçer (BL0942, CSE7766, HLW8012), çift röle/panjur, dimmer, kapı/su kaçak kontağı, mmWave/ışık sensörü, ESP32 / ESP32-C3 / C6 yazılımları. Ayrıntı: URUN-GAMI.md.
+
+## Durum LED'i (tüm cihazlar)
+
+Kartın üstündeki dahili LED, cihazın bağlantı durumunu gösterir. Ekran veya panel açmana gerek yok.
+
+| LED davranışı | Anlamı |
+|---|---|
+| Yavaş yanıp sönme (saniyede 1) | Kurulum ağı açık: telefondan `AkilliEv-…` ağına bağlanıp ayarı yap |
+| Çok hızlı yanıp sönme (saniyede 5) | Wi-Fi'a bağlanmaya çalışıyor |
+| Çift kısa yanıp sönme (1,6 sn'de bir) | Wi-Fi var ama sunucuya ulaşamıyor veya eşleşme bekliyor |
+| 3 saniyede bir kısa nabız | Her şey yolunda, sunucuya bağlı |
+| Sürekli yanık (kombi ve genel cihaz) | Sunucuya bağlı ve röle açık |
+
+Hangi kartta hangi pin: ESP-12 kartlarında (NodeMCU/Wemos/çıplak modül) LED ya GPIO16 ya GPIO2 üzerindedir; yazılım ikisini birlikte sürer. ESP-01'de mavi LED GPIO1 (TX) üzerindedir: **kombi ünitesi** bunu kullanır, bu yüzden `SERIAL_DEBUG` varsayılan olarak `false` olur (Seri Monitör'e ihtiyaç olursa `true` yapılır, o zaman LED durum göstermez). Nokia (PCD8544) ekran GPIO16 ve GPIO2'yi ekran için kullandığından LED kapatılır; DHT11/22 sensör GPIO2'deyse ikinci LED susar.

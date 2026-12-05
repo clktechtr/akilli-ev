@@ -15,7 +15,7 @@ try { token = localStorage.getItem('token') || ''; } catch { /* depolama kapali 
 let me = null;
 let state = null;
 let currentView = 'home';
-let pollTimer = null, histTimer = null;
+let pollTimer = null, histTimer = null, ncTimer = null;
 let histHours = 24;
 let histData = null;
 let setupMode = false;
@@ -43,10 +43,12 @@ function el(tag, cls, text) {
 let toastTimer = null;
 function toast(msg, isErr) {
   const t = $('#toast');
-  t.textContent = msg;
+  t.textContent = '';
+  t.append(el('span', 't-ic', isErr ? '!' : '✓'), el('span', 't-tx', msg));
   t.className = 'show' + (isErr ? ' err' : '');
+  t.onclick = () => { t.className = ''; };
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.className = ''; }, 2600);
+  toastTimer = setTimeout(() => { t.className = ''; }, isErr ? 4200 : 2800);
 }
 
 async function api(path, method = 'GET', body) {
@@ -128,6 +130,10 @@ async function onLogin(ev) {
   }
 }
 
+function goHash() {
+  const h = location.hash.replace('#', '');
+  if (me && ['home', 'dev', 'cam', 'prog', 'set'].includes(h)) { showView(h); history.replaceState(null, '', location.pathname + location.search); }
+}
 async function startApp() {
   const r = await api('/api/me');
   me = r.user;
@@ -150,6 +156,8 @@ async function startApp() {
   loadStats();
   loadAlertPrefs();
   pushRefresh();
+  ncLoad();
+  goHash();
   loadSchedules();
   if (isAdmin()) { loadUsers(); sysCheck(false, true); }
   startPolling();
@@ -172,9 +180,11 @@ function showView(name) {
 function startPolling() {
   stopPolling();
   pollTimer = setInterval(() => { if (!document.hidden) poll(); }, 3000);
+  ncTimer = setInterval(() => { if (!document.hidden) ncLoad(); }, 60000);
   histTimer = setInterval(() => { if (!document.hidden && currentView === 'home') { loadHistory(); loadStats(); } }, 60000);
 }
-function stopPolling() { clearInterval(pollTimer); clearInterval(histTimer); }
+function stopPolling() {
+  clearInterval(ncTimer); clearInterval(pollTimer); clearInterval(histTimer); }
 
 async function poll() {
   try {
@@ -233,6 +243,7 @@ function render() {
   else if (s.kombi.durum === 'ON') setBadge('#b-kombi', 'Kombi çalışıyor', 'hot');
   else setBadge('#b-kombi', 'Kombi duruyor', '');
   document.body.dataset.heat = !s.kombi.online ? 'off' : s.kombi.durum === 'ON' ? 'on' : 'idle';
+  document.body.dataset.mode = s.away ? 'away' : s.ayar.mode;
   const hr = new Date().getHours();
   $('#greet').textContent = hr < 6 ? 'İyi geceler' : hr < 12 ? 'Günaydın' : hr < 18 ? 'İyi günler' : 'İyi akşamlar';
 
@@ -362,29 +373,100 @@ async function setMode(mode) {
 }
 
 // ------------------------------------------------------------ uyarilar ve bildirimler
-let alertOpen = false;
+// bildirim merkezi: etkin uyarilar (state.alerts) + sunucudaki gecmis (/api/bildirimler)
+let ncAlerts = [], ncItems = [], ncTab = 'etkin';
+const LVL_RANK = { kritik: 0, uyari: 1, bilgi: 2 };
+const ncSeen = () => { try { return Number(localStorage.getItem('ev.nc.seen')) || 0; } catch { return 0; } };
+const ncMarkSeen = () => { try { localStorage.setItem('ev.nc.seen', String(Date.now())); } catch { /* yok say */ } };
+function relTime(ts) {
+  if (!ts) return '';
+  const sec = Math.max(0, Math.round((Date.now() - ts) / 1000));
+  if (sec < 60) return 'az önce';
+  if (sec < 3600) return Math.round(sec / 60) + ' dk önce';
+  const d = new Date(ts), n = new Date();
+  const hm = d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+  if (d.toDateString() === n.toDateString()) return hm;
+  const y = new Date(n); y.setDate(n.getDate() - 1);
+  if (d.toDateString() === y.toDateString()) return 'dün ' + hm;
+  return d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' }) + ' ' + hm;
+}
+function ncBell() {
+  const b = $('#nc-btn'), nb = $('#nc-nb');
+  const n = ncAlerts.length, unread = ncItems.filter((x) => x.ts > ncSeen()).length;
+  nb.hidden = !(n || unread);
+  nb.textContent = n ? String(n) : '';
+  nb.classList.toggle('dot', !n && unread > 0);
+  b.classList.toggle('has-crit', ncAlerts.some((a) => a.lvl === 'kritik'));
+  b.setAttribute('aria-label', n ? n + ' etkin uyarı' : 'Bildirimler');
+}
 function renderAlerts(list) {
+  list = list.slice().sort((x, y) => (LVL_RANK[x.lvl || 'uyari'] - LVL_RANK[y.lvl || 'uyari']));
+  ncAlerts = list;
+  ncBell();
+  if (!$('#nc').hidden) ncRender();
   const b = $('#alert-banner');
   b.hidden = list.length === 0;
   b.textContent = '';
   if (!list.length) return;
   const one = list.length === 1;
+  b.dataset.lvl = list[0].lvl === 'kritik' ? 'kritik' : 'uyari';
   const head = el('button', 'al-head');
   head.type = 'button';
-  head.append(el('span', 'al-ic', '!'),
-    el('span', 'al-sum', one ? list[0].title : list.length + ' uyarı: ' + list.map((a) => a.title).join(', ')));
-  if (!one) head.append(el('span', 'al-chev', alertOpen ? '⌃' : '⌄'));
-  const body = el('div', 'al-body');
-  list.forEach((a) => {
-    if (one) { body.append(el('div', 'al', a.body)); return; }
-    const row = el('div', 'al');
-    row.append(el('b', '', a.title), el('span', '', a.body));
-    body.append(row);
-  });
-  b.append(head, body);
-  b.classList.toggle('open', one || alertOpen);
-  b.classList.toggle('multi', !one);
-  head.onclick = () => { if (one) return; alertOpen = !alertOpen; renderAlerts(list); };
+  const mid = el('span', 'al-mid');
+  mid.append(el('span', 'al-sum', one ? list[0].title : list.length + ' etkin uyarı'),
+    el('span', 'al-sub', one ? list[0].body : list.map((a) => a.title).join(' · ')));
+  head.append(el('span', 'al-ic', '!'), mid, el('span', 'al-chev', '›'));
+  head.onclick = () => ncOpen('etkin');
+  b.append(head);
+}
+async function ncLoad() {
+  try { ncItems = (await api('/api/bildirimler')).items || []; } catch { return; }
+  ncBell();
+  if (!$('#nc').hidden) ncRender();
+}
+function ncRow(x, active) {
+  const lvl = x.kind === 'off' ? 'bilgi' : (x.lvl || 'uyari');
+  const r = el(active ? 'button' : 'div', 'nc-row');
+  if (active) r.type = 'button';
+  r.dataset.lvl = lvl;
+  const mid = el('span', 'nc-mid');
+  mid.append(el('span', 'nc-t', x.title), el('span', 'nc-b', x.body || ''));
+  const ts = active ? x.at : x.ts;
+  r.append(el('span', 'nc-ic', lvl === 'bilgi' ? '✓' : '!'), mid, el('span', 'nc-tm', relTime(ts)));
+  if (!active && x.ts > ncSeenAtOpen) r.classList.add('new');
+  if (active) r.onclick = () => ncGo(x.go);
+  return r;
+}
+let ncSeenAtOpen = 0;
+function ncRender() {
+  const box = $('#nc-list');
+  box.textContent = '';
+  $$('#nc-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.t === ncTab));
+  $('#nc-clear').hidden = !(ncTab === 'gecmis' && isAdmin() && ncItems.length);
+  const rows = ncTab === 'etkin' ? ncAlerts : ncItems;
+  if (!rows.length) {
+    const e = el('div', 'nc-empty');
+    e.append(el('div', 'nc-ok', ncTab === 'etkin' ? '✓' : '–'),
+      el('b', '', ncTab === 'etkin' ? 'Her şey yolunda' : 'Henüz bildirim yok'),
+      el('span', '', ncTab === 'etkin' ? 'Etkin uyarı yok. Cihazlar ve sunucu normal çalışıyor.' : 'Bir uyarı oluştuğunda ve düzeldiğinde burada listelenir.'));
+    box.append(e);
+    return;
+  }
+  rows.forEach((x) => box.append(ncRow(x, ncTab === 'etkin')));
+}
+function ncOpen(tab) {
+  ncTab = tab || (ncAlerts.length ? 'etkin' : ncTab);
+  ncSeenAtOpen = ncSeen();
+  $('#nc').hidden = false;
+  ncRender();
+  ncLoad().then(() => { ncMarkSeen(); ncBell(); });
+}
+function ncClose() { $('#nc').hidden = true; ncMarkSeen(); ncBell(); }
+function ncGo(view) {
+  ncClose();
+  if (!view) return;
+  showView(view);
+  if (view === 'set') { const sb = document.querySelector('#set-tabs [data-st="sistem"]'); if (sb) sb.click(); }
 }
 
 const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
@@ -397,15 +479,19 @@ async function pushSub() {
   const reg = await navigator.serviceWorker.ready;
   return { reg, sub: await reg.pushManager.getSubscription() };
 }
+function pushUi(kind, t, d) {
+  $('#push-state').className = 'push-state ' + kind;
+  $('#ps-t').textContent = t; $('#ps-d').textContent = d;
+}
 async function pushRefresh() {
-  const st = $('#push-status'), tg = $('#push-toggle'), ts = $('#push-test');
+  const tg = $('#push-toggle'), ts = $('#push-test');
   if (!pushSupported()) {
-    st.textContent = 'Bu tarayıcıda anlık bildirim yok (iPhone’da önce uygulamayı ana ekrana ekle; APK için ayrı kurulum gerekir). Uyarılar yine ana sayfada görünür.';
+    pushUi('', 'Bu tarayıcıda anlık bildirim yok', 'iPhone’da önce uygulamayı ana ekrana ekle. Uyarılar yine uygulamada görünür.');
     tg.hidden = true; ts.hidden = true;
     return;
   }
   if (Notification.permission === 'denied') {
-    st.textContent = 'Bildirim izni engellenmiş. Tarayıcı site ayarlarından izin ver.';
+    pushUi('bad', 'Bildirim izni engellenmiş', 'Tarayıcının site ayarlarından bildirimlere izin ver.');
     tg.hidden = true; ts.hidden = true;
     return;
   }
@@ -414,8 +500,9 @@ async function pushRefresh() {
     tg.hidden = false;
     tg.textContent = sub ? 'Bu cihazda kapat' : 'Bu cihazda aç';
     ts.hidden = !sub;
-    st.textContent = sub ? 'Bu cihazda bildirimler açık.' : 'Bu cihazda bildirimler kapalı.';
-  } catch (e) { st.textContent = 'Bildirim durumu okunamadı.'; }
+    if (sub) pushUi('on', 'Bu cihazda bildirimler açık', 'Uygulama kapalıyken de uyarılar anında gelir.');
+    else pushUi('', 'Bu cihazda bildirimler kapalı', 'Açarsan donma, bağlantı kopması gibi durumlarda haber alırsın.');
+  } catch (e) { pushUi('bad', 'Bildirim durumu okunamadı', ''); }
 }
 async function pushToggle() {
   try {
@@ -446,16 +533,30 @@ async function loadAlertPrefs() {
     const r = await api('/api/alerts');
     const box = $('#alert-prefs');
     box.textContent = '';
+    const groups = [];
     r.defs.filter((d) => d.key !== 'sistem' || isAdmin()).forEach((d) => {
-      const lab = el('label');
-      const cb = document.createElement('input');
-      cb.type = 'checkbox';
-      cb.checked = r.prefs[d.key];
-      cb.onchange = async () => {
-        try { await api('/api/alerts', 'POST', { prefs: { [d.key]: cb.checked } }); } catch (e) { toast(e.message, true); cb.checked = !cb.checked; }
-      };
-      lab.append(cb, el('span', '', d.label));
-      box.append(lab);
+      let g = groups.find((x) => x.n === (d.grp || 'Diğer'));
+      if (!g) groups.push(g = { n: d.grp || 'Diğer', items: [] });
+      g.items.push(d);
+    });
+    groups.forEach((g) => {
+      const wrap = el('div', 'pref-grp');
+      wrap.append(el('div', 'pref-h', g.n));
+      g.items.forEach((d) => {
+        const lab = el('label', 'pref');
+        const tx = el('span', 'pf-tx'), t = el('span', 'pf-t');
+        t.append(el('i', 'pf-lv' + (d.lvl === 'kritik' ? ' kritik' : '')), document.createTextNode(d.title || d.label));
+        tx.append(t, el('span', 'pf-d', d.desc || ''));
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = r.prefs[d.key];
+        cb.onchange = async () => {
+          try { await api('/api/alerts', 'POST', { prefs: { [d.key]: cb.checked } }); } catch (e) { toast(e.message, true); cb.checked = !cb.checked; }
+        };
+        lab.append(tx, cb);
+        wrap.append(lab);
+      });
+      box.append(wrap);
     });
   } catch (e) { /* yoksay */ }
 }
@@ -1873,6 +1974,15 @@ function bind() {
     $$('#seg-range button').forEach((x) => x.classList.toggle('on', x === b));
     loadHistory();
   }));
+  $('#nc-btn').addEventListener('click', () => ncOpen());
+  $('#nc-close').addEventListener('click', ncClose);
+  $('#nc').addEventListener('click', (e) => { if (e.target === $('#nc')) ncClose(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#nc').hidden) ncClose(); });
+  $$('#nc-tabs button').forEach((b) => b.addEventListener('click', () => { ncTab = b.dataset.t; ncRender(); }));
+  $('#nc-set').addEventListener('click', () => { ncClose(); showView('set'); const hb = document.querySelector('#set-tabs [data-st="hesap"]'); if (hb) hb.click(); });
+  $('#nc-clear').addEventListener('click', async () => { try { await api('/api/bildirimler', 'DELETE'); ncItems = []; ncRender(); ncBell(); } catch (e) { toast(e.message, true); } });
+  window.addEventListener('hashchange', goHash);
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.go && me) { showView(e.data.go); ncLoad(); } });
   $('#push-toggle').addEventListener('click', pushToggle);
   $('#push-test').addEventListener('click', pushTest);
   $('#away-start').addEventListener('click', startAway);

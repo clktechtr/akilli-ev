@@ -2,6 +2,14 @@
 
 Her sürüm "## sürüm - tarih" başlığıyla başlar. Panelde "Güncelle" ekranında, kurulu sürümden yeni olan bölümler gösterilir.
 
+## 1.13.0 - 2026-12-05
+- **Arayüz baştan tasarlandı ("Termal" tasarım dili):** Nötr grafit / kâğıt zemin; renk yalnızca anlam taşır. Ana sıcaklık kartı ısıtma durumuna göre renk değiştirir: kombi çalışırken kehribar, beklerken soğuk mavi, kapalı veya çevrimdışıyken nötr. Başlık yazı tipi Bricolage Grotesque, metinler sistem yazı tipi. Telefonda yüzen cam alt menü, tablette ve bilgisayarda marka bloklu yan menü (daraltılabilir). Tüm kartlar, düğmeler, form alanları, liste satırları ve pencereler yeni sisteme geçti; açık ve koyu tema desteklenir.
+- **Bildirim merkezi:** Başlıktaki çan simgesi etkin uyarı sayısını gösterir; dokununca Etkin ve Geçmiş sekmeli bir pencere açılır. Uyarıların önceliği (kritik / uyarı) ve süresi görünür, dokununca ilgili sayfa açılır. Geçmiş sunucuda saklanır (son 80 kayıt, yönetici temizleyebilir). Ana sayfadaki uyarı şeridi tek satıra indi ve merkezi açar.
+- **Anlık bildirimler:** Kritik uyarılar (donma riski, sensör hatası) kapatılana kadar ekranda kalır ve farklı titreşir; "Düzeldi" bildirimleri sessiz gelir. Bildirime dokununca uygulama doğrudan ilgili sayfada açılır.
+- **Bildirim ayarları:** Kategorilere (Güvenlik, Cihaz bağlantısı, Sunucu) ayrılmış, açıklamalı anahtar satırları ve cihazın bildirim durumunu gösteren özet kutusu.
+- Toast mesajları ikonlu ve daha okunaklı; dokununca kapanır.
+- **Cihaz LED'leri:** Oda ünitesi 2.7.0, kombi ünitesi 2.5.0, genel cihaz 2.5.0, temel yazılım 1.2.0. ESP-12 kartlarında hem GPIO16 hem GPIO2 üzerindeki LED bağlantı durumunu gösterir. Kombi ünitesinde ESP-01 üzerindeki mavi LED kullanılır (Seri hata ayıklama varsayılan olarak kapalı); röle açıkken sürekli yanar. Nokia ekranda ve DHT sensörün GPIO2 kullandığı durumlarda LED otomatik susar. Desenler FIRMWARE.md içinde.
+
 ## 1.12.0 - 2026-12-04
 - **Arayüz yenilendi:** Başlık tek satır, "Düzenle" düğmesi başlığın sağında. Telefonda ana ekrandaki kadran küçüldü; sıcaklık, hedef, ±0,1 düğmeleri ve mod seçimi ilk ekranda görünüyor. Tabletteki kadran kartı dikeyde ortalandı, boş alan kalmadı.
 - Kartlar, düğmeler ve durum rozetleri tutarlı hâle geldi: ince üst ışık, yumuşak gölge, basınca küçülme, net odak çerçevesi, 44 px dokunma yüksekliği. Alt sekme çubuğunda etkin sekme parlıyor. Açık ve koyu temada denendi.

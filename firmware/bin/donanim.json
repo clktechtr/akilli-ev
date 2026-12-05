@@ -119,6 +119,12 @@
     "choices": null
    },
    {
+    "key": "led2_pin",
+    "label": "Ikinci LED pini (yoksa -1; ESP-12 cipinde 2)",
+    "def": "2",
+    "choices": null
+   },
+   {
     "key": "led_low",
     "label": "LED dusuk seviyede yanar",
     "def": "evet",
@@ -629,6 +635,12 @@
     ]
    },
    {
+    "key": "led2_pin",
+    "label": "Ikinci LED pini (yoksa -1)",
+    "def": "-1",
+    "choices": null
+   },
+   {
     "key": "sensor",
     "label": "Sensor",
     "def": "yok",
@@ -709,19 +721,19 @@
    },
    {
     "name": "ESP-12 + role (GPIO12) + AHT10",
-    "kv": "rol_pin=12;rol_low=evet;dugme_pin=13;anahtar_pin=-1;led_pin=-1;sensor=aht10;sda=4;scl=5;ekran=yok"
+    "kv": "rol_pin=12;rol_low=evet;dugme_pin=13;anahtar_pin=-1;led_pin=16;led2_pin=2;sensor=aht10;sda=4;scl=5;ekran=yok"
    },
    {
     "name": "ESP-12 sadece sensor: AHT10",
-    "kv": "rol_pin=-1;dugme_pin=-1;anahtar_pin=-1;led_pin=-1;sensor=aht10;sda=4;scl=5;ekran=yok"
+    "kv": "rol_pin=-1;dugme_pin=-1;anahtar_pin=-1;led_pin=16;led2_pin=2;sensor=aht10;sda=4;scl=5;ekran=yok"
    },
    {
     "name": "ESP-12 sadece sensor: DS18B20",
-    "kv": "rol_pin=-1;dugme_pin=-1;anahtar_pin=-1;led_pin=-1;sensor=ds18b20;sensor_pin=14;ekran=yok"
+    "kv": "rol_pin=-1;dugme_pin=-1;anahtar_pin=-1;led_pin=16;led2_pin=2;sensor=ds18b20;sensor_pin=14;ekran=yok"
    },
    {
     "name": "ESP-12 + OLED(1.3\") + AHT10",
-    "kv": "rol_pin=-1;dugme_pin=-1;anahtar_pin=-1;led_pin=-1;sensor=aht10;sda=4;scl=5;ekran=sh1106"
+    "kv": "rol_pin=-1;dugme_pin=-1;anahtar_pin=-1;led_pin=16;led2_pin=2;sensor=aht10;sda=4;scl=5;ekran=sh1106"
    }
   ]
  },

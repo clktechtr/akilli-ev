@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0e1822">
+  <meta name="theme-color" content="#0d1013" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#eef0f2" media="(prefers-color-scheme: light)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <title>Akıllı Ev</title>
@@ -36,7 +37,7 @@
 <div id="app" hidden>
   <header>
     <div><div id="greet"></div><div id="home-name" class="title">Akıllı Ev</div></div>
-    <div class="hd-right"><div id="conn" class="conn"></div><div id="clock" class="clock" aria-hidden="true"></div><button id="fs-btn" class="mini fs" type="button" aria-label="Tam ekran">Tam ekran</button></div>
+    <div class="hd-right"><div id="conn" class="conn"></div><button id="nc-btn" class="icon-btn" type="button" aria-label="Bildirimler"><svg viewBox="0 0 24 24"><path d="M6 9a6 6 0 1 1 12 0c0 5 2 6.5 2 6.5H4S6 14 6 9z"/><path d="M10 19a2 2 0 0 0 4 0"/></svg><span class="nb" id="nc-nb" hidden></span></button><div id="clock" class="clock" aria-hidden="true"></div><button id="fs-btn" class="mini fs" type="button" aria-label="Tam ekran">Tam ekran</button></div>
   </header>
 
   <main>
@@ -302,14 +303,14 @@
 
       <div class="card" id="push-card" data-st="hesap">
         <div class="label">Bildirimler</div>
-        <p id="push-status" class="muted small"></p>
+        <div id="push-state" class="push-state"><span class="ps-dot"></span><div class="ps-tx"><b id="ps-t">Kontrol ediliyor…</b><span id="ps-d"></span></div></div>
         <div class="row">
           <button class="btn primary" id="push-toggle" type="button">Bu cihazda aç</button>
           <button class="btn" id="push-test" type="button" hidden>Test gönder</button>
         </div>
         <div class="label small">Hangi durumlarda haber verilsin?</div>
         <div id="alert-prefs" class="prefs"></div>
-        <p class="muted small">Uyarılar bildirim kapalı olsa da ana sayfanın üstünde görünür.</p>
+        <p class="muted small">Bildirim kapalı olsa da etkin uyarılar ana sayfanın üstünde ve sağ üstteki çan simgesinde görünür.</p>
       </div>
 
       <div class="card" id="users-card" hidden data-st="hesap">
@@ -445,6 +446,14 @@
     <input type="text" id="dlg-input" maxlength="40" autocomplete="off">
     <div class="row"><button class="btn" type="button" id="dlg-cancel">Vazgeç</button><button class="btn primary" type="submit">Kaydet</button></div>
   </form>
+</div>
+<div id="nc" class="w-sheet nc" hidden>
+  <div class="w-sheet-box nc-box" role="dialog" aria-label="Bildirimler">
+    <div class="nc-head"><h3>Bildirimler</h3><button class="mini" id="nc-close" type="button">Kapat</button></div>
+    <div class="seg nc-tabs" id="nc-tabs"><button data-t="etkin" class="on" type="button">Etkin</button><button data-t="gecmis" type="button">Geçmiş</button></div>
+    <div id="nc-list" class="nc-list"></div>
+    <div class="nc-foot"><button class="btn" id="nc-set" type="button">Bildirim ayarları</button><button class="btn danger" id="nc-clear" type="button" hidden>Geçmişi temizle</button></div>
+  </div>
 </div>
 <div id="toast" role="status"></div>
 
