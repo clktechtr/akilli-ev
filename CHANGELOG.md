@@ -2,6 +2,11 @@
 
 Her sürüm "## sürüm - tarih" başlığıyla başlar. Panelde "Güncelle" ekranında, kurulu sürümden yeni olan bölümler gösterilir.
 
+## 1.15.0 - 2026-12-05
+- **Bilgi kartları:** Ana ekrana isteğe bağlı üç yeni kart: **Tarih** (gün, ay, hicri tarih), **Hava durumu** (anlık sıcaklık, hissedilen, nem, rüzgâr, 4 günlük tahmin) ve **Namaz vakitleri** (altı vakit, bir sonraki vakte kalan süre). Düzenle > Kart ekle > "Bilgi" bölümünden eklenir, sıralanır ve boyutlandırılır.
+- **Konum:** Hava ve namaz kartlarındaki 📍 düğmesiyle konum seçilir: "Konumumu bul", hazır büyük şehirler veya ad ile arama. Varsayılan İstanbul.
+- Hava durumu internet ister (Open-Meteo, anahtar gerekmez), son veri kaydedilir ve çevrimdışıyken eski haliyle gösterilir. Namaz vakitleri Diyanet yöntemiyle internetten alınır; internet yoksa cihazda yaklaşık hesaplanır, panel çevrimdışı da çalışır.
+
 ## 1.14.0 - 2026-12-05
 - **Panelden TX6 komutu (yalnız yönetici):** Ayarlar > Sistem altındaki "TX6 komutları" kartında tek dokunuşluk hazır komutlar: sunucu durumu, API'yi / Mosquitto'yu yeniden başlat, kayıtları göster, depolama ve bellek, ağ ve internet, veri tabanı yedeği, kayıtları temizle, sürümler. Sonuç kartın altında görünür; kesinti yaratanlar önce onay ister.
 - **Serbest komut:** Aynı kartta "Serbest komut" bölümü, Termux'a istediğin komutu yazdırır. Açmak için yönetici şifresi yeniden istenir (5 hatalı denemede 5 dakika kilit), oturum 10 dakika açık kalır. Komutlar 30 saniyede zaman aşımına uğrar, çıktı 64 KB ile sınırlıdır, her komut olay günlüğüne yazılır. Etkileşimli programlar (nano, top) çalışmaz.

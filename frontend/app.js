@@ -1650,6 +1650,9 @@ const W_SYS = {
   isitma: { t: 'Isıtma süresi', d: 'Günlük kombi çalışma süresi', min: 'm' },
   oda: { t: 'Oda sıcaklığı', d: 'Sıcaklık ve nem', min: 's' },
   kombi: { t: 'Kombi durumu', d: 'Çalışıyor veya duruyor', min: 's' },
+  tarih: { t: 'Tarih', d: 'Bugün, gün ve hicri tarih', min: 's', info: 1 },
+  hava: { t: 'Hava durumu', d: 'Konuma göre anlık ve 4 günlük', min: 's', info: 1 },
+  namaz: { t: 'Namaz vakitleri', d: 'Konuma göre günlük vakitler', min: 'm', info: 1 },
 };
 const W_CAMS = [1, 2, 3, 4];
 const W_SIZE = { s: 'Küçük', m: 'Orta', l: 'Büyük', xl: 'Tam' };
@@ -1774,6 +1777,12 @@ function wCamEl(n) {
 
 function wSysEl(id) {
   if (wPool[id]) return wPool[id].root || wPool[id];
+  if (W_SYS[id] && W_SYS[id].info) {
+    const c = bBuild(id);
+    wPool[id] = c;
+    bRender(); if (id === 'hava') bLoadWx(); if (id === 'namaz') bLoadNz();
+    return c.root;
+  }
   if (id === 'oda' || id === 'kombi') {
     const c = wTile(id, W_SYS[id].t);
     wPool[id] = c;
@@ -1800,6 +1809,207 @@ function wRenderSys() {
     k.val.classList.toggle('w-off', !s.kombi.online);
     k.sub.textContent = 'Bugün ' + ($('#t-heat').textContent || '--');
   }
+}
+
+// ------------------------------------------------------------ bilgi kartlari: tarih, hava durumu, namaz vakitleri
+const B_CITIES = [
+  ['İstanbul', 41.0082, 28.9784], ['Ankara', 39.9334, 32.8597], ['İzmir', 38.4237, 27.1428], ['Bursa', 40.1885, 29.061],
+  ['Antalya', 36.8969, 30.7133], ['Adana', 37.0, 35.3213], ['Konya', 37.8746, 32.4932], ['Gaziantep', 37.0662, 37.3833],
+  ['Kayseri', 38.7312, 35.4787], ['Trabzon', 41.0027, 39.7168], ['Diyarbakır', 37.9144, 40.2306], ['Samsun', 41.2867, 36.33],
+];
+const B_WX = {
+  0: ['☀️', 'Açık'], 1: ['🌤️', 'Çoğunlukla açık'], 2: ['⛅', 'Parçalı bulutlu'], 3: ['☁️', 'Kapalı'], 45: ['🌫️', 'Sisli'], 48: ['🌫️', 'Kırağılı sis'],
+  51: ['🌦️', 'Hafif çisenti'], 53: ['🌦️', 'Çisenti'], 55: ['🌦️', 'Yoğun çisenti'], 56: ['🌧️', 'Donan çisenti'], 57: ['🌧️', 'Donan çisenti'],
+  61: ['🌧️', 'Hafif yağmur'], 63: ['🌧️', 'Yağmur'], 65: ['🌧️', 'Şiddetli yağmur'], 66: ['🌧️', 'Donan yağmur'], 67: ['🌧️', 'Donan yağmur'],
+  71: ['🌨️', 'Hafif kar'], 73: ['🌨️', 'Kar'], 75: ['❄️', 'Yoğun kar'], 77: ['🌨️', 'Kar taneleri'],
+  80: ['🌦️', 'Sağanak'], 81: ['🌧️', 'Sağanak'], 82: ['⛈️', 'Şiddetli sağanak'], 85: ['🌨️', 'Kar sağanağı'], 86: ['❄️', 'Kar sağanağı'],
+  95: ['⛈️', 'Gök gürültülü fırtına'], 96: ['⛈️', 'Dolu'], 99: ['⛈️', 'Şiddetli dolu'],
+};
+const B_VAKIT = [['Fajr', 'İmsak'], ['Sunrise', 'Güneş'], ['Dhuhr', 'Öğle'], ['Asr', 'İkindi'], ['Maghrib', 'Akşam'], ['Isha', 'Yatsı']];
+let bLoc = { name: 'İstanbul', lat: 41.0082, lon: 28.9784 };
+try { const l = JSON.parse(localStorage.getItem('ev-loc') || 'null'); if (l && isFinite(l.lat) && isFinite(l.lon) && typeof l.name === 'string') bLoc = l; } catch { /* yok say */ }
+const bKey = () => bLoc.lat.toFixed(2) + ',' + bLoc.lon.toFixed(2);
+const bGet = (k) => { try { const c = JSON.parse(localStorage.getItem(k) || 'null'); return c && c.key === bKey() ? c : null; } catch { return null; } };
+const bPut = (k, o) => { try { localStorage.setItem(k, JSON.stringify(Object.assign({ key: bKey(), t: Date.now() }, o))); } catch { /* yok say */ } };
+let bWx = bGet('ev-wx'), bNz = bGet('ev-nz'), bBusy = {};
+
+async function bJson(url) {
+  const c = new AbortController();
+  const t = setTimeout(() => c.abort(), 10000);
+  try { const r = await fetch(url, { signal: c.signal }); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); } finally { clearTimeout(t); }
+}
+
+// Internet yokken de calisan yaklasik namaz hesabi (Diyanet acilari: imsak 18, yatsi 17)
+function bNamazHesap(lat, lon, date) {
+  const R = Math.PI / 180, tz = -date.getTimezoneOffset() / 60;
+  const fix = (a, m) => ((a % m) + m) % m;
+  const D = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000 + 2440587.5 - lon / 360 - 2451545.0;
+  const g = fix(357.529 + 0.98560028 * D, 360), q = fix(280.459 + 0.98564736 * D, 360);
+  const L = fix(q + 1.915 * Math.sin(g * R) + 0.02 * Math.sin(2 * g * R), 360), e = 23.439 - 0.00000036 * D;
+  const ra = fix(Math.atan2(Math.cos(e * R) * Math.sin(L * R), Math.cos(L * R)) / R / 15, 24);
+  const eqt = q / 15 - ra, decl = Math.asin(Math.sin(e * R) * Math.sin(L * R)) / R;
+  const mid = fix(12 - eqt, 24);
+  const ang = (a) => Math.acos(Math.max(-1, Math.min(1, (-Math.sin(a * R) - Math.sin(decl * R) * Math.sin(lat * R)) / (Math.cos(decl * R) * Math.cos(lat * R))))) / R / 15;
+  const asrA = -Math.atan(1 / (1 + Math.tan(Math.abs(lat - decl) * R))) / R;
+  const asr = Math.acos(Math.max(-1, Math.min(1, (Math.sin(asrA * R) - Math.sin(decl * R) * Math.sin(lat * R)) / (Math.cos(decl * R) * Math.cos(lat * R))))) / R / 15;
+  const off = tz - lon / 15;
+  const hm = (h) => { h = fix(h + off, 24); let m = Math.round(h * 60); m %= 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+  return { Fajr: hm(mid - ang(18)), Sunrise: hm(mid - ang(0.833)), Dhuhr: hm(mid + 0.0833), Asr: hm(mid + asr), Maghrib: hm(mid + ang(0.833)), Isha: hm(mid + ang(17)) };
+}
+
+const bToday = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
+
+async function bLoadWx(force) {
+  if (bBusy.wx || (!force && bWx && Date.now() - bWx.t < 20 * 60000)) return;
+  bBusy.wx = true;
+  try {
+    const u = 'https://api.open-meteo.com/v1/forecast?latitude=' + bLoc.lat + '&longitude=' + bLoc.lon +
+      '&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=4';
+    const j = await bJson(u);
+    bPut('ev-wx', { cur: j.current, day: j.daily }); bWx = bGet('ev-wx');
+  } catch { /* son bilinen veri kalir */ }
+  bBusy.wx = false; bRender();
+}
+async function bLoadNz() {
+  if (bBusy.nz || (bNz && bNz.gun === bToday())) return;
+  bBusy.nz = true;
+  const d = new Date();
+  try {
+    const j = await bJson('https://api.aladhan.com/v1/timings/' + String(d.getDate()).padStart(2, '0') + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + d.getFullYear() +
+      '?latitude=' + bLoc.lat + '&longitude=' + bLoc.lon + '&method=13');
+    const tm = {};
+    B_VAKIT.forEach(([k]) => { const m = /(\d{1,2}):(\d{2})/.exec(j.data.timings[k]); tm[k] = m[1].padStart(2, '0') + ':' + m[2]; });
+    bPut('ev-nz', { gun: bToday(), tm, kaynak: 'diyanet' });
+  } catch {
+    bPut('ev-nz', { gun: bToday(), tm: bNamazHesap(bLoc.lat, bLoc.lon, d), kaynak: 'hesap' });
+  }
+  bNz = bGet('ev-nz'); bBusy.nz = false; bRender();
+}
+
+function bRender() {
+  const now = new Date();
+  const t = wPool.tarih;
+  if (t) {
+    t.day.textContent = now.getDate();
+    t.mon.textContent = now.toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' });
+    t.wk.textContent = now.toLocaleDateString('tr-TR', { weekday: 'long' });
+    let h = '';
+    try { h = now.toLocaleDateString('tr-TR-u-ca-islamic-umalqura', { day: 'numeric', month: 'long', year: 'numeric' }).replace(/ (H|AH)$/, ''); } catch { /* yok say */ }
+    t.hic.textContent = h;
+  }
+  const w = wPool.hava;
+  if (w) {
+    w.city.textContent = bLoc.name;
+    if (!bWx) { w.val.textContent = '--°'; w.sub.textContent = 'Veri bekleniyor (internet gerekir)'; w.ico.textContent = '🌡️'; w.fc.textContent = ''; }
+    else {
+      const c = bWx.cur, info = B_WX[c.weather_code] || ['🌡️', ''];
+      w.ico.textContent = info[0];
+      w.val.textContent = Math.round(c.temperature_2m) + '°';
+      w.sub.textContent = info[1] + ' · hissedilen ' + Math.round(c.apparent_temperature) + '°';
+      w.det.textContent = 'Nem %' + Math.round(c.relative_humidity_2m) + ' · rüzgâr ' + Math.round(c.wind_speed_10m) + ' km/sa' + (Date.now() - bWx.t > 3 * 3600e3 ? ' · eski veri' : '');
+      w.fc.textContent = '';
+      const dd = bWx.day;
+      for (let i = 0; i < Math.min(4, dd.time.length); i++) {
+        const day = new Date(dd.time[i] + 'T12:00');
+        const it = el('div', 'fc-day');
+        it.append(el('span', '', i === 0 ? 'Bugün' : day.toLocaleDateString('tr-TR', { weekday: 'short' })), el('b', '', (B_WX[dd.weather_code[i]] || ['🌡️'])[0]),
+          el('span', '', Math.round(dd.temperature_2m_max[i]) + '° / ' + Math.round(dd.temperature_2m_min[i]) + '°'));
+        w.fc.appendChild(it);
+      }
+    }
+  }
+  const n = wPool.namaz;
+  if (n) {
+    n.city.textContent = bLoc.name;
+    n.list.textContent = '';
+    if (!bNz) { n.next.textContent = 'Hesaplanıyor…'; n.left.textContent = ''; }
+    else {
+      const mins = B_VAKIT.map(([k]) => { const [h, m] = bNz.tm[k].split(':').map(Number); return h * 60 + m; });
+      const cur = now.getHours() * 60 + now.getMinutes();
+      let nx = mins.findIndex((m) => m > cur), left;
+      if (nx < 0) { nx = 0; left = mins[0] + 1440 - cur; } else left = mins[nx] - cur;
+      n.next.textContent = B_VAKIT[nx][1] + ' vaktine';
+      n.left.textContent = (left >= 60 ? Math.floor(left / 60) + ' sa ' : '') + (left % 60) + ' dk';
+      B_VAKIT.forEach(([k, ad], i) => {
+        const r = el('div', 'nz-row' + (i === nx ? ' next' : ''));
+        r.append(el('span', '', ad), el('b', '', bNz.tm[k]));
+        n.list.appendChild(r);
+      });
+      n.src.textContent = bNz.kaynak === 'diyanet' ? 'Diyanet yöntemi' : 'Yaklaşık hesap (internet yok)';
+    }
+  }
+}
+
+function bGear(head) {
+  const b = el('button', 'mini w-gear', '📍'); b.type = 'button'; b.title = 'Konumu değiştir';
+  b.onclick = bSheet; head.appendChild(b);
+}
+function bBuild(id) {
+  const r = el('section', 'w winfo winfo-' + id); r.dataset.w = id;
+  if (id === 'tarih') {
+    const c = { root: r, day: el('div', 'dt-day'), mon: el('div', 'dt-mon'), wk: el('div', 'dt-wk'), hic: el('div', 'w-sub') };
+    const left = el('div', 'dt-box'); left.append(c.day);
+    const right = el('div', 'dt-txt'); right.append(c.wk, c.mon, c.hic);
+    const row = el('div', 'dt-row'); row.append(left, right);
+    r.append(row); return c;
+  }
+  if (id === 'hava') {
+    const head = el('div', 'w-head'); const city = el('div', 'w-name'); head.append(city); bGear(head);
+    const main = el('div', 'wx-main'); const ico = el('span', 'wx-ico'); const val = el('div', 'w-val');
+    main.append(ico, val);
+    const c = { root: r, city, ico, val, sub: el('div', 'w-sub'), det: el('div', 'w-sub'), fc: el('div', 'wx-fc') };
+    r.append(head, main, c.sub, c.det, c.fc); return c;
+  }
+  const head = el('div', 'w-head'); head.append(el('div', 'w-name', 'Namaz vakitleri')); bGear(head);
+  const c = { root: r, city: el('div', 'w-sub'), next: el('div', 'nz-next'), left: el('div', 'nz-left'), list: el('div', 'nz-list'), src: el('div', 'w-sub') };
+  const top = el('div', 'nz-top'); const l = el('div'); l.append(c.next, c.left); top.append(l, c.city);
+  r.append(head, top, c.list, c.src); return c;
+}
+
+function bSheet() {
+  let s = document.getElementById('loc-sheet');
+  if (!s) {
+    s = el('div', 'w-sheet'); s.id = 'loc-sheet'; s.hidden = true;
+    s.innerHTML = '<div class="w-sheet-box" role="dialog" aria-label="Konum"><div class="row between"><div class="label" style="margin:0">Konum</div><button class="mini" id="loc-close" type="button">Kapat</button></div>' +
+      '<p class="muted small" id="loc-cur"></p><button class="btn primary" id="loc-gps" type="button">Konumumu bul</button>' +
+      '<h4>Şehir seç</h4><div class="chips" id="loc-chips"></div>' +
+      '<h4>Başka yer ara</h4><div class="row"><input type="text" id="loc-q" placeholder="İlçe veya şehir adı" autocomplete="off"><button class="btn" id="loc-go" type="button">Ara</button></div><div id="loc-res"></div></div>';
+    document.body.appendChild(s);
+    const set = (name, lat, lon) => {
+      bLoc = { name, lat, lon };
+      try { localStorage.setItem('ev-loc', JSON.stringify(bLoc)); } catch { /* yok say */ }
+      bWx = bGet('ev-wx'); bNz = bGet('ev-nz'); s.hidden = true; bRender(); bLoadWx(true); bLoadNz(); toast('Konum: ' + name);
+    };
+    s.addEventListener('click', (e) => { if (e.target === s || e.target.id === 'loc-close') s.hidden = true; });
+    B_CITIES.forEach(([n, la, lo]) => { const b = el('button', 'chip', n); b.type = 'button'; b.onclick = () => set(n, la, lo); $('#loc-chips').appendChild(b); });
+    $('#loc-gps').onclick = () => {
+      if (!navigator.geolocation) { toast('Bu tarayıcı konum vermiyor. Şehir seç.', true); return; }
+      navigator.geolocation.getCurrentPosition((p) => set('Konumum', p.coords.latitude, p.coords.longitude),
+        () => toast('Konum alınamadı. Güvenli (https) bağlantı ve izin gerekir; şehir seçebilirsin.', true), { timeout: 10000 });
+    };
+    const ara = async () => {
+      const q = $('#loc-q').value.trim(); if (q.length < 2) return;
+      const box = $('#loc-res'); box.textContent = 'Aranıyor…';
+      try {
+        const j = await bJson('https://geocoding-api.open-meteo.com/v1/search?count=6&language=tr&format=json&name=' + encodeURIComponent(q));
+        box.textContent = '';
+        if (!j.results || !j.results.length) { box.textContent = 'Sonuç yok.'; return; }
+        j.results.forEach((r) => {
+          const b = el('button', 'w-item'); b.type = 'button'; b.innerHTML = '<b></b><small></small>';
+          b.firstChild.textContent = r.name; b.lastChild.textContent = [r.admin1, r.country].filter(Boolean).join(', ');
+          b.onclick = () => set(r.name, r.latitude, r.longitude); box.appendChild(b);
+        });
+      } catch { box.textContent = 'Arama için internet gerekir.'; }
+    };
+    $('#loc-go').onclick = ara;
+    $('#loc-q').addEventListener('keydown', (e) => { if (e.key === 'Enter') ara(); });
+  }
+  $('#loc-cur').textContent = 'Şu an: ' + bLoc.name;
+  s.hidden = false;
+}
+
+function bInit() {
+  setInterval(() => { bRender(); if (wPool.hava) bLoadWx(); if (wPool.namaz) bLoadNz(); }, 30000);
 }
 
 function wTools(e, i) {
@@ -1883,7 +2093,9 @@ function wSheet() {
       box.appendChild(b);
     });
   };
-  group('Ev ve termostat', Object.entries(W_SYS).filter(([id]) => !placed.has(id)).map(([id, m]) => [id, m.t, m.d, m.min === 's' ? 's' : 'm']));
+  const sysItems = (info) => Object.entries(W_SYS).filter(([id, m]) => !placed.has(id) && !!m.info === info).map(([id, m]) => [id, m.t, m.d, m.min === 's' ? 's' : 'm']);
+  group('Ev ve termostat', sysItems(false));
+  group('Bilgi (tarih, hava, namaz)', sysItems(true));
   group('Cihazlar (priz, röle, sensör)', devices.filter((d) => !placed.has('dev:' + d.slug)).map((d) => ['dev:' + d.slug, d.name, KIND_LABEL[d.kind], 's']));
   group('Kameralar', W_CAMS.filter((n) => !placed.has('cam:' + n)).map((n) => ['cam:' + n, 'Kamera ' + n, 'Henüz bağlı değil', 's']));
   if (!box.children.length) box.appendChild(el('p', 'muted small', 'Eklenecek başka kart kalmadı.'));
@@ -1901,6 +2113,7 @@ function wInit() {
   $('#w-sheet-close').addEventListener('click', () => { $('#w-sheet').hidden = true; });
   $('#w-sheet').addEventListener('click', (e) => { if (e.target.id === 'w-sheet') $('#w-sheet').hidden = true; });
   wMq.addEventListener('change', () => { wLoad(); wApply(); });
+  bInit();
   loadDevices(true);
 }
 

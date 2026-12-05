@@ -547,3 +547,35 @@ button.nc-row:hover { background: var(--surface-2); }
 .term-out { max-height: 50vh; overflow: auto; white-space: pre-wrap; word-break: break-all; background: #111; color: #d7f5d0; border-radius: 12px; padding: 10px 12px; margin: 10px 0; font: 12px/1.45 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
 .term > summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
 .term input { flex: 1; min-width: 0; }
+
+/* Bilgi kartlari */
+.winfo { display: flex; flex-direction: column; gap: 6px; min-height: 120px; }
+.w-gear { flex: none; padding: 2px 8px; }
+.dt-row { display: flex; align-items: center; gap: 14px; height: 100%; }
+.dt-box { flex: none; min-width: 64px; text-align: center; padding: 6px 10px; border-radius: 16px; background: var(--surface-2); }
+.dt-day { font-family: var(--display); font-size: 40px; font-weight: 650; letter-spacing: -0.04em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.dt-wk { font-family: var(--display); font-size: 18px; font-weight: 650; text-transform: capitalize; }
+.dt-mon { font-size: 14px; color: var(--muted); text-transform: capitalize; }
+.wx-main { display: flex; align-items: center; gap: 10px; }
+.wx-ico { font-size: 34px; line-height: 1; }
+.winfo-hava .w-val { font-family: var(--display); font-size: 36px; font-weight: 600; letter-spacing: -0.035em; text-align: left; }
+.wx-fc { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: auto; }
+.w[data-s="s"] .wx-fc { display: none; }
+.fc-day { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px; border-radius: 12px; background: var(--surface-2); font-size: 11.5px; color: var(--muted); }
+.fc-day b { font-size: 20px; font-weight: 400; }
+.nz-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; }
+.nz-next { font-size: 13px; color: var(--muted); }
+.nz-left { font-family: var(--display); font-size: 28px; font-weight: 650; letter-spacing: -0.03em; }
+.nz-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.nz-row { display: flex; flex-direction: column; align-items: center; padding: 8px 2px; border-radius: 12px; background: var(--surface-2); font-size: 12px; color: var(--muted); }
+.nz-row b { font-size: 16px; color: var(--text); font-variant-numeric: tabular-nums; }
+.nz-row.next { background: var(--heat); }
+.nz-row.next, .nz-row.next b { color: #2a1200; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-2); color: inherit; font: inherit; font-size: 14px; cursor: pointer; }
+#loc-sheet input { flex: 1; min-width: 0; }
+.dt-row { flex-direction: column; align-items: flex-start; justify-content: center; gap: 10px; }
+.dt-txt { min-width: 0; max-width: 100%; }
+.dt-wk { font-size: 17px; }
+.dt-txt .w-sub { overflow-wrap: anywhere; }
+@media (min-width: 560px) { .dt-row { flex-direction: row; align-items: center; } }
