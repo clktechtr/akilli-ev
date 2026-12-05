@@ -1400,6 +1400,11 @@ firmware.register(app, { auth, adminOnly, wrap, httpErr, st, homeOf, pub, native
 eslestir.register(app, { auth, adminOnly, wrap, httpErr, root: process.env.APP_ROOT ? require('path').resolve(process.env.APP_ROOT) : require('path').resolve(__dirname, '..', '..'), port: PORT, mqttPort: parseInt(process.env.MQTT_DEVICE_PORT || '1883', 10) });
 
 sistem.setMqtt(() => client.connected);
+require('./terminal').register(app, {
+  auth, adminOnly, wrap, httpErr,
+  checkPassword: (user, pass) => { const u = q.userByEmail.get(user.email); return !!(u && bcrypt.compareSync(pass, u.pass)); },
+  log: (m) => console.warn(m),
+});
 app.get('/api/sistem', auth, adminOnly, wrap((req, res) => res.json(sistem.snapshot())));
 gunluk.register(app, { auth, adminOnly, wrap, panelDir: PANEL_DIR });
 

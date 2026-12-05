@@ -537,3 +537,13 @@ button.nc-row:hover { background: var(--surface-2); }
 @media (min-width: 1280px) { .dev-list { grid-template-columns: repeat(3, 1fr); } .view:not(#v-home) { max-width: 1280px; } }
 
 .row.dev-top .btn.add-btn { flex: none; width: auto; min-height: 44px; padding: 0 20px; }
+
+/* TX6 komutları */
+.cmd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 10px 0; }
+.cmd-btn { display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--line, rgba(128,128,128,.25)); background: var(--surface-2); color: inherit; font: inherit; cursor: pointer; }
+.cmd-btn b { font-size: 14px; }
+.cmd-btn span { font-size: 12px; opacity: .65; }
+.cmd-btn:disabled { opacity: .5; }
+.term-out { max-height: 50vh; overflow: auto; white-space: pre-wrap; word-break: break-all; background: #111; color: #d7f5d0; border-radius: 12px; padding: 10px 12px; margin: 10px 0; font: 12px/1.45 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+.term > summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
+.term input { flex: 1; min-width: 0; }

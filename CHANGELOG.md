@@ -2,6 +2,10 @@
 
 Her sürüm "## sürüm - tarih" başlığıyla başlar. Panelde "Güncelle" ekranında, kurulu sürümden yeni olan bölümler gösterilir.
 
+## 1.14.0 - 2026-12-05
+- **Panelden TX6 komutu (yalnız yönetici):** Ayarlar > Sistem altındaki "TX6 komutları" kartında tek dokunuşluk hazır komutlar: sunucu durumu, API'yi / Mosquitto'yu yeniden başlat, kayıtları göster, depolama ve bellek, ağ ve internet, veri tabanı yedeği, kayıtları temizle, sürümler. Sonuç kartın altında görünür; kesinti yaratanlar önce onay ister.
+- **Serbest komut:** Aynı kartta "Serbest komut" bölümü, Termux'a istediğin komutu yazdırır. Açmak için yönetici şifresi yeniden istenir (5 hatalı denemede 5 dakika kilit), oturum 10 dakika açık kalır. Komutlar 30 saniyede zaman aşımına uğrar, çıktı 64 KB ile sınırlıdır, her komut olay günlüğüne yazılır. Etkileşimli programlar (nano, top) çalışmaz.
+
 ## 1.13.0 - 2026-12-05
 - **Arayüz baştan tasarlandı ("Termal" tasarım dili):** Nötr grafit / kâğıt zemin; renk yalnızca anlam taşır. Ana sıcaklık kartı ısıtma durumuna göre renk değiştirir: kombi çalışırken kehribar, beklerken soğuk mavi, kapalı veya çevrimdışıyken nötr. Başlık yazı tipi Bricolage Grotesque, metinler sistem yazı tipi. Telefonda yüzen cam alt menü, tablette ve bilgisayarda marka bloklu yan menü (daraltılabilir). Tüm kartlar, düğmeler, form alanları, liste satırları ve pencereler yeni sisteme geçti; açık ve koyu tema desteklenir.
 - **Bildirim merkezi:** Başlıktaki çan simgesi etkin uyarı sayısını gösterir; dokununca Etkin ve Geçmiş sekmeli bir pencere açılır. Uyarıların önceliği (kritik / uyarı) ve süresi görünür, dokununca ilgili sayfa açılır. Geçmiş sunucuda saklanır (son 80 kayıt, yönetici temizleyebilir). Ana sayfadaki uyarı şeridi tek satıra indi ve merkezi açar.

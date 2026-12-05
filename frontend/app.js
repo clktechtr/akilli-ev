@@ -146,6 +146,8 @@ async function startApp() {
   $('#loader-card').hidden = !isAdmin();
   $('#log-card').hidden = !isAdmin();
   $('#srv-card').hidden = !isAdmin();
+  $('#cmd-card').hidden = !isAdmin();
+  if (isAdmin()) cmdInit();
   $('#st-log').hidden = !isAdmin();
   $('#dev-add-btn').hidden = !isAdmin();
   if (r.homes[0]) { $('#home-name').textContent = r.homes[0].name; $('#nav-home').textContent = r.homes[0].name; }
@@ -2055,6 +2057,50 @@ async function init() {
 }
 
 init();
+
+/* ---------- TX6 komutları (yalnız yönetici) ---------- */
+let cmdReady = false, termToken = '';
+function cmdShow(pre, r) {
+  pre.hidden = false;
+  pre.textContent = (r.cikti || '(çıktı yok)').trimEnd() + '\n\n[çıkış ' + r.kod + ' · ' + (r.sure / 1000).toFixed(1) + ' sn]';
+  pre.scrollTop = pre.scrollHeight;
+}
+async function cmdInit() {
+  if (cmdReady) return; cmdReady = true;
+  const grid = $('#cmd-grid'), out = $('#cmd-out');
+  try {
+    const r = await api('/api/komutlar');
+    r.komutlar.forEach((k) => {
+      const b = el('button', 'cmd-btn'); b.type = 'button'; b.append(el('b', '', k.ad), el('span', '', k.aciklama));
+      b.onclick = async () => {
+        if (k.onay && !confirm(k.ad + ' çalıştırılsın mı?\n' + k.aciklama)) return;
+        b.disabled = true; out.hidden = false; out.textContent = 'Çalışıyor…';
+        try { cmdShow(out, await api('/api/komut', 'POST', { id: k.id })); }
+        catch (e) { out.textContent = e.message; if (k.id === 'api-yeniden') out.textContent = 'API yeniden başlıyor…'; }
+        b.disabled = false;
+      };
+      grid.appendChild(b);
+    });
+  } catch (e) { cmdReady = false; grid.textContent = e.message; }
+  const lock = (on) => { $('#term-lock').hidden = on; $('#term-main').hidden = !on; if (!on) termToken = ''; };
+  $('#term-open').onclick = async () => {
+    try { const r = await api('/api/terminal/ac', 'POST', { sifre: $('#term-pass').value }); termToken = r.token; $('#term-pass').value = ''; lock(true); $('#term-cmd').focus(); }
+    catch (e) { toast(e.message, true); }
+  };
+  $('#term-pass').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#term-open').click(); });
+  const run = async () => {
+    const inp = $('#term-cmd'), cmd = inp.value.trim(); if (!cmd) return;
+    const o = $('#term-out'); inp.value = ''; o.textContent += (o.textContent ? '\n' : '') + '$ ' + cmd + '\n';
+    try { const r = await api('/api/terminal/calistir', 'POST', { token: termToken, cmd }); o.textContent += (r.cikti || '').trimEnd() + (r.kod ? '\n[çıkış ' + r.kod + ']' : '') + '\n'; }
+    catch (e) { o.textContent += e.message + '\n'; if (/oturumu bitti/.test(e.message)) lock(false); }
+    o.scrollTop = o.scrollHeight;
+  };
+  $('#term-run').onclick = run;
+  $('#term-cmd').addEventListener('keydown', (e) => { if (e.key === 'Enter') run(); });
+  $('#term-clear').onclick = () => { $('#term-out').textContent = ''; };
+  $('#term-close').onclick = async () => { try { await api('/api/terminal/kapat', 'POST', { token: termToken }); } catch { /* yoksay */ } lock(false); };
+}
+
 })();
 
 // ------------------------------------------------------------ pano: saat ve tam ekran
@@ -2070,3 +2116,4 @@ init();
     });
   }
 })();
+

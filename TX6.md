@@ -395,3 +395,8 @@ bash tx6/baslat.sh arka
 | Kartta "Güncelle" yok ama sürüm var | Panel bu kurulumda güncelleme yapamıyor (Docker kurulumu). TX6'da `bash tx6/guncelle.sh` yaz. |
 | "geri alındı" mesajı | Yeni sürüm açılmadı, eski sürüm geri geldi. Sistem çalışmaya devam eder; `tail -n 30 logs/guncelle.log` içeriğini bana gönder. |
 | `unzip: not found` | `pkg install -y unzip` |
+
+
+## Panelden komut çalıştırma
+
+Termux'a bağlanmadan, telefondaki panelden: **Ayarlar > Sistem > TX6 komutları**. Hazır düğmeler (durum, yeniden başlat, kayıtlar, yedek…) tek dokunuşla çalışır. Başka bir şey gerekirse "Serbest komut" bölümünü aç, yönetici şifreni gir ve komutu yaz. Yalnız yöneticiler görür; panelin internete açık olduğu kurulumlarda serbest komutu kullanırken güçlü bir şifre kullan.

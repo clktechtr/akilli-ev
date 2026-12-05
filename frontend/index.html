@@ -348,6 +348,26 @@
         <p class="muted small">Güncelleme sırasında panel bir iki dakika yanıt vermeyebilir. Önce otomatik yedek alınır; yeni sürüm açılmazsa eski sürüme dönülür. Parolalar ve geçmiş kayıtlar korunur.</p>
       </div>
 
+      <div class="card" id="cmd-card" hidden data-st="sistem">
+        <div class="label">TX6 komutları</div>
+        <p class="muted small">Tek dokunuşla çalışan hazır komutlar. Sonucu aşağıda görürsün.</p>
+        <div class="cmd-grid" id="cmd-grid"></div>
+        <pre class="term-out" id="cmd-out" hidden></pre>
+        <details class="term" id="term-box">
+          <summary>Serbest komut (ileri düzey)</summary>
+          <div id="term-lock">
+            <p class="muted small">Termux'ta istediğin komutu çalıştırır. Güvenlik için şifreni yeniden girmen gerekir; 10 dakika açık kalır.</p>
+            <div class="row"><input type="password" id="term-pass" placeholder="Yönetici şifren" autocomplete="current-password"><button class="btn primary" id="term-open" type="button">Aç</button></div>
+          </div>
+          <div id="term-main" hidden>
+            <pre class="term-out" id="term-out"></pre>
+            <div class="row"><input type="text" id="term-cmd" placeholder="ör. ls logs" autocapitalize="off" autocomplete="off" spellcheck="false"><button class="btn primary" id="term-run" type="button">Çalıştır</button></div>
+            <div class="row"><button class="btn" id="term-clear" type="button">Ekranı temizle</button><button class="btn" id="term-close" type="button">Kilitle</button></div>
+            <p class="muted small">Komut girdi beklememeli (nano, top gibi etkileşimliler çalışmaz). 30 saniyede biter. Her komut olay günlüğüne yazılır.</p>
+          </div>
+        </details>
+      </div>
+
       <div class="card" id="loader-card" hidden data-st="sistem">
         <div class="label">Cihaz yükleyici</div>
         <p class="muted small">Boş bir ESP'ye temel yazılımı USB kablosuyla buradan yüklersin, dosya indirmen gerekmez. Cihazı bu telefona, tablete veya bilgisayara USB ile bağla.</p>
