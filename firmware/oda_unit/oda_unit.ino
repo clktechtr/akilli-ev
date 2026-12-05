@@ -46,7 +46,7 @@
 //   Panelden yazilim guncelleme: Ayarlar > Cihaz yazilimi.
 // (Kodla sabitlemek istersen DEFAULT_WIFI_SSID, DEFAULT_WIFI_PASS, DEFAULT_MQTT_HOST, DEFAULT_MQTT_PASS, DEFAULT_OTA_PASS tanimla;
 //  ilk acilista hafizaya yazilir. Paylasilan .bin'de BOS birak.)
-#define AO_FW_VERSION    "2.7.0"
+#define AO_FW_VERSION    "2.8.0"
 #define AO_TYPE          "oda"
 #define AO_DEFAULT_ID    "oda1"
 #define AO_DEFAULT_USER  "oda"
@@ -158,6 +158,7 @@ static DHT* gDht = nullptr;
 
 static const AoOpt OPTS[] = {
   AO_ODA_OPT_ROWS,
+  AO_ROL_LED_ROWS,
   {"led_pin", "Durum LED pini (yoksa -1)", "16", nullptr},
   {"led2_pin", "Ikinci LED pini (yoksa -1; ESP-12 cipinde 2)", "2", nullptr},
   {"led_low", "LED dusuk seviyede yanar", "evet", "evet|hayir"}
@@ -189,6 +190,15 @@ static void applyHardware() {
   if (aoGoodPin(v = aoOptInt("btn_alt", 13)) && v != 16) PIN_BTN_DOWN = v;
   if (aoOptIs("ekran", "pcd8544")) aoLedSet(-1, true, -1);          // Nokia ekran DC=16 / RST=2 pinlerini kullanir: LED kapali
   else aoLedSet(aoOptInt("led_pin", 16), aoOptIs("led_low", "evet"), aoOptInt("led2_pin", 2));
+  {                                                                   // kombi durumu LED'leri (kombi acik / kapali)
+    int a = aoOptInt("led_ac", -1), k = aoOptInt("led_kp", -1);
+    bool spi = aoOptIs("ekran", "pcd8544") || aoOptIs("ekran", "max7219_32x8") || aoOptIs("ekran", "max7219_8x8");
+    int used[] = {PIN_SDA, PIN_SCL, PIN_DS18B20, PIN_BTN_UP, PIN_BTN_DOWN, aoOptInt("led_pin", 16), aoOptInt("led2_pin", 2),
+                  spi ? aoOptInt("ekran_clk", 5) : -1, spi ? aoOptInt("ekran_din", 4) : -1, spi ? aoOptInt("ekran_cs", 15) : -1,
+                  aoOptIs("ekran", "pcd8544") ? aoOptInt("ekran_dc", 16) : -1, aoOptIs("ekran", "pcd8544") ? aoOptInt("ekran_rst", 2) : -1};
+    for (int u : used) { if (u >= 0 && (u == a)) a = -1; if (u >= 0 && (u == k)) k = -1; }
+    aoRlBegin(a, k, aoOptIs("led_sev", "dusuk"));
+  }
   oneWire.begin(PIN_DS18B20);
   gDht = new DHT(PIN_DHT, DHT11);
   btnUp.pin = PIN_BTN_UP;
@@ -565,6 +575,7 @@ void loop() {
   aoLoop(WiFi.status() == WL_CONNECTED);
   otaLoop();
   connectMqtt();
+  aoRlShow(!kombiOnline ? -1 : (kombiDurum == "ON" ? 1 : 0));   // kombi acikken 'acik' LED'i, kapaliyken 'kapali' LED'i yanar
   aoLed2Enable(!(ayar.sensor == "dht11" || ayar.sensor == "dht22") && PIN_BTN_UP != 2 && PIN_BTN_DOWN != 2 && PIN_SDA != 2 && PIN_SCL != 2 && PIN_DS18B20 != 2);
   aoLedLoop(WiFi.status() == WL_CONNECTED, mqtt.connected());
   if (mqtt.connected()) mqtt.loop();

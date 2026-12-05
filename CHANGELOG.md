@@ -2,6 +2,13 @@
 
 Her sürüm "## sürüm - tarih" başlığıyla başlar. Panelde "Güncelle" ekranında, kurulu sürümden yeni olan bölümler gösterilir.
 
+## 1.17.0 - 2026-12-05
+- **Röle LED'leri (2 adet):** Kombi ünitesi, genel cihaz ve oda ünitesinde isteğe bağlı iki LED çıkışı. "Açık" LED'i röle açıkken, "Kapalı" LED'i röle kapalıyken yanar. Oda ünitesinde bu LED'ler kombinin durumunu gösterir (kombiden haber yoksa ikisi de sönük). İki LED'e aynı pin yazılırsa tek pinle ikisi de sürülür (ESP-01'de pin sıkıntısına çözüm).
+- **Fiziksel buton:** Kombi ve genel cihazda buton ile elle aç/kapa. Buton türü cihazdan seçilir: *vur* (her basışta değiştir) veya *tut* (basılı tutulurken açık). Kombide vur türü elle durumu 60 dk (ayarlanabilir) tutar, tekrar basınca otomatiğe döner; elle durum panelde "man" bilgisiyle bildirilir.
+- **Kombi donanım ayarı:** Kombi ünitesi artık panelden Donanım ayarı alır: dahili LED pini (ESP-01: 1, ESP-01S: 2), röle LED'leri, buton pini ve türü, elle kalma süresi. Kombi için `ev1/kombi/donanim*` konuları Mosquitto yetkisine eklendi (sunucu açılışında kendiliğinden yenilenir).
+- **Cihaz ekleme ekranı:** "Cihazdaki LED ne anlama gelir?" rehberi: kurulum modu, Wi-Fi yok, sunucu yok, bağlı, röle durumu, buton.
+- Yeni yazılım sürümleri: oda 2.8.0, kombi 2.6.0, genel 2.6.0 (panel > Ayarlar > Cihaz yazılımı).
+
 ## 1.16.0 - 2026-12-05
 - **Program, her cihaza:** Program sayfasında "Hangi cihaza?" seçicisi eklendi; termostatın yanında ekli tüm röle cihazları listelenir. Cihaza program: Aç veya Kapat, istenirse "açık kalma süresi" (dk) ile kendiliğinden kapanma.
 - **Başlık yenilendi:** Ortada saat, tarih ve bugünün hava durumu (sıcaklık, en yüksek/en düşük); sağda Tam ekran, Düzenle ve Bildirim düğmeleri. Düğmeler küçüldü, uzaktan okunacak değerler büyük kaldı.

@@ -46,7 +46,7 @@
 // Wi-Fi / sunucu / parola burada YOK: cihazin kurulum sayfasindan girilir (yukaridaki aciklama).
 // (Kendi cihazini kodla sabitlemek istersen: #define DEFAULT_WIFI_SSID "..", DEFAULT_WIFI_PASS, DEFAULT_MQTT_HOST,
 //  DEFAULT_MQTT_PASS, DEFAULT_OTA_PASS satirlarini buraya ekle. Ilk acilista hafizaya yazilir. Paylasilan .bin'de BOS birak.)
-#define AO_FW_VERSION    "2.5.0"
+#define AO_FW_VERSION    "2.6.0"
 #define AO_TYPE          "kombi"
 #define AO_DEFAULT_ID    "kombi1"
 #define AO_DEFAULT_USER  "kombi"
@@ -86,6 +86,20 @@ struct ThermoInput {
 // THERMO-TYPES-END
 
 #include "akilli_ortak.h"
+
+// Donanim ayarlari (kurulum sayfasi ve panel > cihaz > donanim). Hepsi istege bagli; yoksa -1.
+static const AoOpt OPTS[] = {
+  {"durum_led", "Dahili durum LED pini (ESP-01: 1, ESP-01S: 2, yoksa -1)", "1", nullptr},
+  AO_ROL_LED_ROWS,
+  {"dugme_pin", "Buton pini (yoksa -1; diger ucu GND). Elle ac/kapa", "-1", nullptr},
+  AO_DUGME_MOD_ROW,
+  {"manuel_dk", "Buton ile elle acik/kapali kalma suresi (dk, vur turunde; sonra otomatik)", "60", nullptr},
+};
+static const AoPreset PRESETS[] = {
+  {"ESP-01 role (GPIO2), butonsuz",                       "durum_led=1;led_ac=-1;led_kp=-1;dugme_pin=-1"},
+  {"ESP-01 role + buton (GPIO0) + tek pinde 2 LED (GPIO3)", "durum_led=1;led_ac=3;led_kp=3;led_sev=yuksek;dugme_pin=0;dugme_mod=vur"},
+  {"ESP-12 / NodeMCU: role GPIO2, buton GPIO4, LED GPIO12/13", "durum_led=16;led_ac=12;led_kp=13;led_sev=yuksek;dugme_pin=4;dugme_mod=vur"},
+};
 
 #if SERIAL_DEBUG
   #define DBG(...) Serial.printf(__VA_ARGS__)
@@ -127,7 +141,8 @@ static void otaLoop() {
 static void otaLoop() {}
 #endif
 
-static char T_SIC[40], T_HEDEF[40], T_AYAR[40], T_DURUM[40], T_ONLINE[40], T_BILGI[40], T_FW[40], T_FWDURUM[40];
+static char T_SIC[40], T_HEDEF[40], T_AYAR[40], T_DURUM[40], T_ONLINE[40], T_BILGI[40], T_FW[40], T_FWDURUM[40], T_DON[40], T_DKOM[40], T_DDUR[40];
+static char donPending[260]; static bool donPendingSet = false;
 static void buildTopics() {
   aoTopic(T_SIC, sizeof(T_SIC), "oda/sicaklik");
   aoTopic(T_HEDEF, sizeof(T_HEDEF), "oda/hedef");
@@ -137,6 +152,7 @@ static void buildTopics() {
   aoTopic(T_BILGI, sizeof(T_BILGI), "kombi/bilgi");
   aoTopic(T_FW, sizeof(T_FW), "kombi/fw");
   aoTopic(T_FWDURUM, sizeof(T_FWDURUM), "kombi/fwdurum");
+  aoTopic(T_DON, sizeof(T_DON), "kombi/donanim"); aoTopic(T_DKOM, sizeof(T_DKOM), "kombi/donanimkomut"); aoTopic(T_DDUR, sizeof(T_DDUR), "kombi/donanimdurum");
 }
 
 // ---------------------------------------------------------------- fonksiyon bildirimleri
@@ -199,6 +215,10 @@ float histC = DEFAULT_HIST;
 bool modeAuto = true;
 
 unsigned long lastStatusMs = 0, lastMqttTry = 0, lastWifiTry = 0;
+
+// ---- fiziksel buton: elle ac/kapa (otomatigi gecici olarak devre disi birakir)
+static AoBtn gBtn; static bool btnHold = false;
+static bool manualActive = false, manualOn = false; static unsigned long manualUntil = 0, manualMs = 3600000UL;
 bool lastFresh = false;
 
 // ---------------------------------------------------------------- role
@@ -218,9 +238,9 @@ static void publishState() {
 
 static void publishInfo() {
   if (!mqtt.connected()) return;
-  char buf[160];
-  snprintf(buf, sizeof(buf), "{\"rssi\":%d,\"uptime\":%lu,\"fresh\":%d,\"fw\":\"%s\",\"fwk\":\"%s\"}",
-           (int)WiFi.RSSI(), millis() / 1000UL, lastFresh ? 1 : 0, AO_FW_VERSION, ESP.getFlashChipRealSize() > 1048576UL ? "kombi_12" : "kombi");
+  char buf[180];
+  snprintf(buf, sizeof(buf), "{\"rssi\":%d,\"uptime\":%lu,\"fresh\":%d,\"man\":%d,\"fw\":\"%s\",\"fwk\":\"%s\"}",
+           (int)WiFi.RSSI(), millis() / 1000UL, lastFresh ? 1 : 0, manualActive ? 1 : 0, AO_FW_VERSION, ESP.getFlashChipRealSize() > 1048576UL ? "kombi_12" : "kombi");
   mqtt.publish(T_BILGI, buf);
 }
 
@@ -243,13 +263,15 @@ static bool jsonNum(const char* s, const char* key, float& out) {
 static char fwPending[224];
 static bool fwPendingSet = false;
 static void onMessage(char* topic, byte* payload, unsigned int len) {
-  char buf[224];
+  char buf[300];
   if (len == 0 || len >= sizeof(buf)) return;
   memcpy(buf, payload, len);
   buf[len] = 0;
   DBG("MQTT mesaj: %s = %s\n", topic, buf);
 
-  if (strcmp(topic, T_FW) == 0) {              // guncelleme komutu: callback icinde degil, dongude calistirilir
+  if (strcmp(topic, T_DKOM) == 0) {
+    strncpy(donPending, buf, sizeof(donPending) - 1); donPending[sizeof(donPending) - 1] = 0; donPendingSet = true;
+  } else if (strcmp(topic, T_FW) == 0) {              // guncelleme komutu: callback icinde degil, dongude calistirilir
     strncpy(fwPending, buf, sizeof(fwPending) - 1);
     fwPending[sizeof(fwPending) - 1] = 0;
     fwPendingSet = true;
@@ -304,6 +326,8 @@ static void connectMqtt() {
     mqtt.subscribe(T_HEDEF);
     mqtt.subscribe(T_AYAR);
     mqtt.subscribe(T_FW);
+    mqtt.subscribe(T_DKOM);
+    aoCfgPublish(mqtt, T_DON);
     publishState();
     publishInfo();
   } else {
@@ -312,14 +336,35 @@ static void connectMqtt() {
   }
 }
 
+// Donanim secenekleri: durum LED'i, iki role LED'i, buton. Roleyle veya birbiriyle cakisan pin kullanilmaz.
+static bool hwPinOk(int x) {
+  if (!aoGoodPin(x) || x == RELAY_PIN) return false;
+#if SERIAL_DEBUG
+  if (x == 1 || x == 3) return false;
+#endif
+  return true;
+}
+static void applyHardware() {
+  int pl = aoOptInt("durum_led", 1), a = aoOptInt("led_ac", -1), k = aoOptInt("led_kp", -1), b = aoOptInt("dugme_pin", -1);
+  if (!hwPinOk(pl)) pl = -1;
+  if (!hwPinOk(a)) a = -1;
+  if (!hwPinOk(k)) k = -1;
+  if (!hwPinOk(b) || b == 16) b = -1;
+  if (pl >= 0 && (pl == a || pl == k || pl == b)) pl = -1;
+  if (b >= 0 && (b == a || b == k)) b = -1;
+  aoLedSet(pl, true);                           // ESP-01 mavi LED'i GPIO1 (ESP-01S: GPIO2): baglanti durumu, role aciksa surekli yanar
+  aoRlBegin(a, k, aoOptIs("led_sev", "dusuk"));
+  btnHold = aoOptIs("dugme_mod", "tut");
+  aoBtnInit(gBtn, b, btnHold);
+  long dk = aoOptInt("manuel_dk", 60); if (dk < 1) dk = 1; if (dk > 600) dk = 600;
+  manualMs = (unsigned long)dk * 60000UL;
+}
+
 void setup() {
 #if SERIAL_DEBUG
   Serial.begin(115200);
   Serial.println();
   Serial.println(F("Kombi unitesi basliyor"));
-#endif
-#if !SERIAL_DEBUG
-  aoLedSet(1, true);                            // ESP-01 mavi LED'i GPIO1 (TX): baglanti durumu, role aciksa surekli yanar
 #endif
   // Once role pinini KAPALI seviyeye al, sonra cikis yap (acilista tikirdamasin)
   digitalWrite(RELAY_PIN, RELAY_ACTIVE_LOW ? HIGH : LOW);
@@ -335,7 +380,9 @@ void setup() {
   net.setInsecure();   // yalnizca test icin: sertifika dogrulanmaz (TLS_VERIFY true yap)
 #endif
 #endif
+  aoOptsInit(OPTS, sizeof(OPTS) / sizeof(OPTS[0]), PRESETS, sizeof(PRESETS) / sizeof(PRESETS[0]));
   aoBegin();                                    // ayarlari hafizadan oku (yoksa kurulum agini ac)
+  applyHardware();
   buildTopics();
   DBG("Kombi v%s  kod=%s  sunucu=%s:%d  kurulum=%s\n", AO_FW_VERSION, cfg.devId, cfg.host, cfg.port, aoConfigured() ? "tamam" : "YOK (kurulum agi acik)");
   mqtt.setServer(cfg.host, cfg.port);
@@ -350,9 +397,12 @@ void loop() {
   aoLoop(WiFi.status() == WL_CONNECTED);
   otaLoop();
   connectMqtt();
-#if !SERIAL_DEBUG
   aoLedLoop(WiFi.status() == WL_CONNECTED, mqtt.connected(), relayOn);
-#endif
+  aoRlShow(relayOn ? 1 : 0);
+  if (donPendingSet) {                         // panelden donanim ayari
+    donPendingSet = false;
+    if (mqtt.connected() && aoCfgCommand(mqtt, T_DDUR, T_DKOM, donPending) == 1) { writeRelay(false); aoRestartAt = millis() + 600UL; }
+  }
   if (mqtt.connected()) mqtt.loop();
   if (fwPendingSet) {                          // sunucudan yazilim guncelleme komutu (once role kapanir)
     fwPendingSet = false;
@@ -375,6 +425,17 @@ void loop() {
   lastFresh = fresh;
   wantOn = thermoDecide(in, wantOn);
   bool target = thermoApply(wantOn, relayOn, fresh, now - lastRelayChangeMs, relayEverChanged);
+  {                                            // buton: elle ac/kapa
+    int ev = aoBtnPoll(gBtn);
+    if (ev == 4) { manualActive = false; aoPortalStart(true); }
+    else if (btnHold) { if (ev == 2) { manualActive = true; manualOn = true; } else if (ev == 3) manualActive = false; }
+    else if (ev == 1) {                        // vur: elle tersine cevir; tekrar basinca otomatige don
+      if (manualActive) manualActive = false;
+      else { manualActive = true; manualOn = !relayOn; manualUntil = now + manualMs; }
+    }
+    if (manualActive && !btnHold && (long)(now - manualUntil) >= 0) manualActive = false;
+    if (manualActive) target = manualOn;
+  }
   if (target != relayOn) writeRelay(target);
 
   if (now - lastStatusMs >= STATUS_EVERY_MS) {

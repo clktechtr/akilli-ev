@@ -654,3 +654,9 @@ body:not([data-view="home"]) #home-edit { display: none; }
 #loc-sheet input { flex: 1; min-width: 0; }
 .mini, .mini.fs, #home-edit { white-space: nowrap; }
 .wx-txt .w-sub { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+.led-guide summary { cursor: pointer; font-weight: 650; padding: 4px 0; }
+.led-guide h4 { margin: 14px 0 6px; font-size: 14px; }
+.led-dl { margin: 0; display: grid; gap: 6px; }
+.led-dl dt { font-weight: 650; font-size: 13.5px; }
+.led-dl dd { margin: 0 0 6px; font-size: 13px; color: var(--muted); line-height: 1.45; }

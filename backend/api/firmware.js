@@ -54,7 +54,7 @@ function ensureAcl() {
   if (!fs.existsSync(aclPath) || !fs.existsSync(mk) || !fs.existsSync(conf) || !fs.existsSync(path.join(ROOT, 'tx6', 'baslat.sh'))) return; // yalniz TX6/Termux kurulumu
   let acl = '';
   try { acl = fs.readFileSync(aclPath, 'utf8'); } catch { return; }
-  if (acl.includes('/kombi/fw')) return;
+  if (acl.includes('/kombi/donanimkomut')) return;
   const prefix = String(process.env.HOME_PREFIX || '').trim();
   if (!/^[\w-]+$/.test(prefix)) return;
   execFile('bash', [mk, prefix], { cwd: path.join(ROOT, 'backend') }, (err) => {

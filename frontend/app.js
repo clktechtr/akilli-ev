@@ -174,6 +174,7 @@ function showView(name) {
   if (name === 'home') { loadHistory(); loadStats(); }
   if (name === 'dev') { if (detailKey) closeDetail(); loadDevices(); }
   if (name === 'prog') { buildTargets(); loadSchedules(); }
+  if (name === 'dev') ledGuideBuild();
   if (name === 'set') { fillSettings(true); if (isAdmin()) { loadUsers(); sysCheck(false, false); if ($('#v-set').dataset.tab === 'gunluk') logLoad(); if ($('#v-set').dataset.tab === 'sistem') srvLoad(); } }
   window.scrollTo(0, 0);
 }
@@ -1298,6 +1299,42 @@ function buildDayPicker() {
     d.dataset.day = String(i + 1);
     d.onclick = () => d.classList.toggle('on');
     box.appendChild(d);
+  });
+}
+
+
+// ---- cihaz uzerindeki LED ve buton rehberi (cihaz ekleme ve cihaz listesi ekranlari)
+const LED_GUIDE = [
+  ['Dahili LED (kartın kendi LED\'i)', [
+    ['Çok hızlı yanıp söner (saniyede 5)', 'Wi-Fi\'a bağlanmaya çalışıyor. Şifre yanlışsa veya modem uzaksa sürer.'],
+    ['İki kısa yanıp sönme, sonra ara', 'Wi-Fi\'a bağlandı ama sunucuya (TX6) ulaşamıyor veya eşleşme bekliyor. Sunucu adresini ve TX6\'nın açık olduğunu kontrol et.'],
+    ['Yavaş yanıp söner (saniyede 1)', 'Kurulum modu: telefonda "AkilliEv-…" Wi-Fi ağına bağlan, açılan sayfaya Wi-Fi ve sunucu bilgilerini yaz.'],
+    ['3 saniyede bir kısa parlama', 'Her şey yolunda: Wi-Fi ve sunucuya bağlı.'],
+    ['Sürekli yanık', 'Bağlı ve röle açık (röleli cihazlarda).'],
+    ['Hiç yanmıyor', 'Cihaz kapalı, LED pini ayarlı değil veya kartın LED\'i başka pinde. Donanım ayarından "Dahili durum LED pini"ni kontrol et (ESP-01: 1, ESP-01S: 2).'],
+  ]],
+  ['Röle LED\'leri (isteğe bağlı, iki tane)', [
+    ['"Açık" LED\'i yanıyor', 'Röle açık (kombi çalışıyor). Oda ünitesinde: kombi açık.'],
+    ['"Kapalı" LED\'i yanıyor', 'Röle kapalı (kombi duruyor).'],
+    ['İkisi de sönük', 'Oda ünitesinde: kombiden haber yok. Diğer cihazlarda LED bağlı değil veya cihaz kapalı.'],
+    ['Pin ayarı', 'Donanım ayarında "Röle AÇIK LED pini" ve "Röle KAPALI LED pini". Aynı pini ikisine de yazarsan tek pinle iki LED sürülür (biri pinden GND\'ye, diğeri 3V3\'ten pine bağlanır).'],
+  ]],
+  ['Buton (isteğe bağlı)', [
+    ['Vur türü', 'Kısa basış rölenin durumunu değiştirir. Kombide elle değiştirince 1 saat (ayarlanabilir) elle kalır, tekrar basınca otomatiğe döner.'],
+    ['Tut türü', 'Butona basılı tuttuğun sürece röle açık kalır, bırakınca kapanır.'],
+    ['Kurulum ağını açma', 'Vur türünde 6 saniye, tut türünde 10 saniye basılı tut.'],
+    ['Bağlantı', 'Butonun bir ucu seçtiğin pine, diğer ucu GND\'ye. Tür ve pin, cihazın Donanım ayarlarından seçilir.'],
+  ]],
+];
+function ledGuideBuild() {
+  document.querySelectorAll('.led-guide .led-body').forEach((box) => {
+    if (box.childElementCount) return;
+    LED_GUIDE.forEach(([title, rows]) => {
+      box.appendChild(el('h4', '', title));
+      const dl = el('dl', 'led-dl');
+      rows.forEach(([k, v]) => { dl.append(el('dt', '', k), el('dd', '', v)); });
+      box.appendChild(dl);
+    });
   });
 }
 

@@ -15,7 +15,7 @@
   MQTT konulari (ev1 = ev kodu, kod = cihaz kodu): ev1/cihaz/kod/{komut,durum,olcum,online,bilgi,fw,fwdurum}
     komut <- "ON"/"OFF"/"TOGGLE"     durum -> "ON"/"OFF" (retained)     olcum -> {"t":23.4,"h":45.1}
 */
-#define AO_FW_VERSION   "2.5.0"
+#define AO_FW_VERSION   "2.6.0"
 #define AO_TYPE         "cihaz"
 #define AO_DEFAULT_ID   "priz1"
 #define AO_DEFAULT_USER "cihaz"
@@ -39,10 +39,12 @@ static const AoOpt OPTS[] = {
   {"rol_acilis", "Acilista role", "kapali", "kapali|acik"},
   {"oto_kapat",  "Role otomatik kapanma (sn, 0 = kapali)", "0", nullptr},
   {"dugme_pin",  "Buton pini (yoksa -1; diger ucu GND)", "-1", nullptr},
+  AO_DUGME_MOD_ROW,
   {"anahtar_pin","Harici duvar anahtari pini (yoksa -1)", "-1", nullptr},
   {"led_pin",    "Durum LED pini (yoksa -1)", "-1", nullptr},
   {"led_low",    "LED dusuk seviyede yanar", "evet", "evet|hayir"},
   {"led2_pin",   "Ikinci LED pini (yoksa -1)", "-1", nullptr},
+  AO_ROL_LED_ROWS,
   {"sensor",     "Sensor", "yok", "yok|ds18b20|dht11|dht22|aht10|sht3x"},
   {"sensor_pin", "DS18B20 / DHT veri pini", "0", nullptr},
   {"sda",        "I2C SDA pini (AHT10, SHT3x, ekran)", "4", nullptr},
@@ -92,7 +94,7 @@ static bool sensorReady = false;
 static bool relayOn = false, publishDurumPending = true;
 static unsigned long relayOnSince = 0, lastWifiTry = 0, lastMqttTry = 0, lastSensor = 0, lastInfo = 0, lastLed = 0, lastDraw = 0;
 static float lastT = NAN, lastH = NAN;
-static bool btnDown = false; static unsigned long btnSince = 0;
+static AoBtn gBtn; static bool btnHold = false; static int pLedA = -1, pLedK = -1;
 static int lastSwitch = -1, swStable = -1; static unsigned long swChangedAt = 0;
 
 static bool goodPin(int p) { return p >= 0 && p <= 16 && !(p >= 6 && p <= 11); }
@@ -187,16 +189,12 @@ static void sensorLoop() {
 
 // ---------------------------------------------------------------- girisler / cikislar
 static void buttonLoop() {
-  if (pBtn < 0) return;
-  bool pressed = (digitalRead(pBtn) == LOW);
-  unsigned long now = millis();
-  if (pressed && !btnDown) { btnDown = true; btnSince = now; }
-  else if (!pressed && btnDown) {
-    btnDown = false;
-    unsigned long d = now - btnSince;
-    if (d >= 6000UL) aoPortalStart(true);          // 6 sn basili tut: kurulum agi
-    else if (d > 40UL && d < 2000UL) setRelay(!relayOn);
-  }
+  int ev = aoBtnPoll(gBtn);
+  if (!ev) return;
+  if (ev == 4) { if (btnHold) setRelay(false); aoPortalStart(true); return; }   // uzun basis: kurulum agi
+  if (ev == 1) setRelay(!relayOn);                                                // vur: her basista degistir
+  else if (ev == 2) setRelay(true);                                               // tut: basili tutarken acik
+  else if (ev == 3) setRelay(false);
 }
 
 static void switchLoop() {
@@ -253,7 +251,8 @@ static void displayLoop() {
 static void applyHardware() {
   pRelay = aoOptInt("rol_pin", -1); relayLow = aoOptIs("rol_low", "evet"); relayBootOn = aoOptIs("rol_acilis", "acik");
   autoOffMs = (unsigned long)max(0, aoOptInt("oto_kapat", 0)) * 1000UL;
-  pBtn = aoOptInt("dugme_pin", -1); pSw = aoOptInt("anahtar_pin", -1);
+  pBtn = aoOptInt("dugme_pin", -1); pSw = aoOptInt("anahtar_pin", -1); btnHold = aoOptIs("dugme_mod", "tut");
+  pLedA = aoOptInt("led_ac", -1); pLedK = aoOptInt("led_kp", -1);
   pLed = aoOptInt("led_pin", -1); pLed2 = aoOptInt("led2_pin", -1); ledLow = aoOptIs("led_low", "evet");
   pData = aoOptInt("sensor_pin", 0); pSda = aoOptInt("sda", 4); pScl = aoOptInt("scl", 5);
   periodMs = (unsigned long)constrain(aoOptInt("periyot", 30), 5, 3600) * 1000UL;
@@ -263,6 +262,9 @@ static void applyHardware() {
   if (!goodInPin(pSw)) pSw = -1;
   if (!goodPin(pLed)) pLed = -1;
   if (!goodPin(pLed2) || pLed2 == pRelay || pLed2 == pBtn || pLed2 == pSw || pLed2 == pData || pLed2 == pSda || pLed2 == pScl) pLed2 = -1;   // baska is icin kullanilan pin LED olmaz
+  { auto bad = [&](int x) { return !goodPin(x) || x == pRelay || x == pBtn || x == pSw || x == pData || x == pSda || x == pScl || x == pLed || x == pLed2; };
+    if (bad(pLedA)) pLedA = -1;
+    if (bad(pLedK)) pLedK = -1; }
   if (!goodPin(pSda)) pSda = 4;
   if (!goodPin(pScl)) pScl = 5;
   const char* s = aoOpt("sensor");
@@ -289,7 +291,8 @@ void setup() {
   snprintf(tDdur, sizeof(tDdur), "%s/cihaz/%s/donanimdurum", cfg.ev, cfg.devId);
 
   if (pRelay >= 0) { digitalWrite(pRelay, (relayBootOn ^ relayLow) ? HIGH : LOW); pinMode(pRelay, OUTPUT); setRelay(relayBootOn); }
-  if (pBtn >= 0) pinMode(pBtn, INPUT_PULLUP);
+  aoBtnInit(gBtn, pBtn, btnHold);
+  aoRlBegin(pLedA, pLedK, aoOptIs("led_sev", "dusuk"));
   if (pSw >= 0) pinMode(pSw, INPUT_PULLUP);
   aoLedSet(pLed, ledLow, pLed2);
   sensorBegin();
@@ -323,6 +326,7 @@ void loop() {
     if (mqtt.connected()) aoFwCommand(mqtt, tFwDurum, fwPending, relaySafe);
   }
   buttonLoop(); switchLoop(); ledLoop();
+  aoRlShow(pRelay >= 0 ? (relayOn ? 1 : 0) : -1);
   if (autoOffMs && relayOn && millis() - relayOnSince >= autoOffMs) setRelay(false);
   if (publishDurumPending && pRelay >= 0 && mqtt.connected()) { mqtt.publish(tDurum, relayOn ? "ON" : "OFF", true); publishDurumPending = false; }
   sensorLoop();

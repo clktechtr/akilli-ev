@@ -408,6 +408,59 @@ static void aoLedLoop(bool wifiUp, bool mqttUp, bool idleOn = false) {
   if (aoLedPin2 >= 0 && aoLed2Ok) digitalWrite(aoLedPin2, lv);
 }
 
+// ---- Role gostergesi: iki LED (acik / kapali) ve fiziksel buton (tum role cihazlarinda ortak)
+// led_ac: role ACIKken yanar, led_kp: role KAPALIyken yanar (ikisi de istege bagli).
+// Ikisine AYNI pin yazilirsa tek pinle iki LED surulur: pin-direnc-LED-GND baglanan LED "acik", 3V3-direnc-LED-pin baglanan LED "kapali" icindir.
+#define AO_ROL_LED_ROWS \
+  {"led_ac",  "Role ACIK LED pini (yoksa -1)", "-1", nullptr}, \
+  {"led_kp",  "Role KAPALI LED pini (yoksa -1; led_ac ile ayni pin: tek pinde iki LED)", "-1", nullptr}, \
+  {"led_sev", "Bu LED'ler: yuksek = pin-direnc-LED-GND, dusuk = 3V3-direnc-LED-pin", "yuksek", "yuksek|dusuk"}
+#define AO_DUGME_MOD_ROW \
+  {"dugme_mod", "Buton turu (vur: her basista degistir, tut: basili tutulurken acik)", "vur", "vur|tut"}
+static int aoRlOn = -1, aoRlOff = -1; static bool aoRlLow = false; static int aoRlLast = -2;
+static void aoRlBegin(int pinOn, int pinOff, bool low) {
+  aoRlOn = aoLedGood(pinOn); aoRlOff = aoLedGood(pinOff); aoRlLow = low; aoRlLast = -2;
+  if (aoRlOn < 0 && aoRlOff >= 0) { aoRlOn = aoRlOff; aoRlOff = -1; }   // yalniz kapali LED verildiyse de calissin
+}
+// durum: 1 acik, 0 kapali, -1 bilinmiyor (iki LED de sonuk)
+static void aoRlShow(int state) {
+  if (state == aoRlLast) return;
+  aoRlLast = state;
+  if (aoRlOn >= 0 && aoRlOn == aoRlOff) {
+    if (state < 0) pinMode(aoRlOn, INPUT);
+    else { pinMode(aoRlOn, OUTPUT); digitalWrite(aoRlOn, state ? HIGH : LOW); }
+    return;
+  }
+  if (aoRlOn >= 0) { pinMode(aoRlOn, OUTPUT); digitalWrite(aoRlOn, ((state == 1) ^ aoRlLow) ? HIGH : LOW); }
+  if (aoRlOff >= 0) { pinMode(aoRlOff, OUTPUT); digitalWrite(aoRlOff, ((state == 0) ^ aoRlLow) ? HIGH : LOW); }
+}
+
+// Buton: diger ucu GND, dahili pull-up. vur: kisa basis birakinca; tut: basma ve birakma ayri olay.
+struct AoBtn { int pin; bool hold; bool raw; bool down; unsigned long chg; unsigned long since; };
+static void aoBtnInit(AoBtn& b, int pin, bool hold) {
+  b.pin = (pin >= 0 && pin <= 15 && !(pin >= 6 && pin <= 11)) ? pin : -1;
+  b.hold = hold; b.raw = false; b.down = false; b.chg = 0; b.since = 0;
+  if (b.pin >= 0) pinMode(b.pin, INPUT_PULLUP);
+}
+// donus: 0 yok, 1 vur (kisa basis), 2 tut: basildi, 3 tut: birakildi, 4 uzun basis (vur: 6 sn, tut: 10 sn) = kurulum agi
+static int aoBtnPoll(AoBtn& b) {
+  if (b.pin < 0) return 0;
+  unsigned long n = millis();
+  bool p = (digitalRead(b.pin) == LOW);
+  if (p != b.raw) { b.raw = p; b.chg = n; return 0; }
+  if (n - b.chg < 40UL) return 0;
+  if (p && !b.down) { b.down = true; b.since = n; return b.hold ? 2 : 0; }
+  if (!p && b.down) {
+    b.down = false;
+    unsigned long d = n - b.since;
+    if (b.hold) return d >= 10000UL ? 4 : 3;
+    if (d >= 6000UL) return 4;
+    return d < 2000UL ? 1 : 0;
+  }
+  return 0;
+}
+
+
 static void aoBegin() {
   uint32_t id = ESP.getChipId();
   String up = AO_TYPE; up.toUpperCase();

@@ -113,6 +113,27 @@
     "choices": null
    },
    {
+    "key": "led_ac",
+    "label": "Role ACIK LED pini (yoksa -1)",
+    "def": "-1",
+    "choices": null
+   },
+   {
+    "key": "led_kp",
+    "label": "Role KAPALI LED pini (yoksa -1; led_ac ile ayni pin: tek pinde iki LED)",
+    "def": "-1",
+    "choices": null
+   },
+   {
+    "key": "led_sev",
+    "label": "Bu LED'ler: yuksek = pin-direnc-LED-GND, dusuk = 3V3-direnc-LED-pin",
+    "def": "yuksek",
+    "choices": [
+     "yuksek",
+     "dusuk"
+    ]
+   },
+   {
     "key": "led_pin",
     "label": "Durum LED pini (yoksa -1)",
     "def": "16",
@@ -614,6 +635,15 @@
     "choices": null
    },
    {
+    "key": "dugme_mod",
+    "label": "Buton turu (vur: her basista degistir, tut: basili tutulurken acik)",
+    "def": "vur",
+    "choices": [
+     "vur",
+     "tut"
+    ]
+   },
+   {
     "key": "anahtar_pin",
     "label": "Harici duvar anahtari pini (yoksa -1)",
     "def": "-1",
@@ -639,6 +669,27 @@
     "label": "Ikinci LED pini (yoksa -1)",
     "def": "-1",
     "choices": null
+   },
+   {
+    "key": "led_ac",
+    "label": "Role ACIK LED pini (yoksa -1)",
+    "def": "-1",
+    "choices": null
+   },
+   {
+    "key": "led_kp",
+    "label": "Role KAPALI LED pini (yoksa -1; led_ac ile ayni pin: tek pinde iki LED)",
+    "def": "-1",
+    "choices": null
+   },
+   {
+    "key": "led_sev",
+    "label": "Bu LED'ler: yuksek = pin-direnc-LED-GND, dusuk = 3V3-direnc-LED-pin",
+    "def": "yuksek",
+    "choices": [
+     "yuksek",
+     "dusuk"
+    ]
    },
    {
     "key": "sensor",
@@ -738,7 +789,69 @@
   ]
  },
  "kombi": {
-  "opts": [],
-  "presets": []
+  "opts": [
+   {
+    "key": "durum_led",
+    "label": "Dahili durum LED pini (ESP-01: 1, ESP-01S: 2, yoksa -1)",
+    "def": "1",
+    "choices": null
+   },
+   {
+    "key": "led_ac",
+    "label": "Role ACIK LED pini (yoksa -1)",
+    "def": "-1",
+    "choices": null
+   },
+   {
+    "key": "led_kp",
+    "label": "Role KAPALI LED pini (yoksa -1; led_ac ile ayni pin: tek pinde iki LED)",
+    "def": "-1",
+    "choices": null
+   },
+   {
+    "key": "led_sev",
+    "label": "Bu LED'ler: yuksek = pin-direnc-LED-GND, dusuk = 3V3-direnc-LED-pin",
+    "def": "yuksek",
+    "choices": [
+     "yuksek",
+     "dusuk"
+    ]
+   },
+   {
+    "key": "dugme_pin",
+    "label": "Buton pini (yoksa -1; diger ucu GND). Elle ac/kapa",
+    "def": "-1",
+    "choices": null
+   },
+   {
+    "key": "dugme_mod",
+    "label": "Buton turu (vur: her basista degistir, tut: basili tutulurken acik)",
+    "def": "vur",
+    "choices": [
+     "vur",
+     "tut"
+    ]
+   },
+   {
+    "key": "manuel_dk",
+    "label": "Buton ile elle acik/kapali kalma suresi (dk, vur turunde; sonra otomatik)",
+    "def": "60",
+    "choices": null
+   }
+  ],
+  "presets": [
+   {
+    "name": "ESP-01 role (GPIO2), butonsuz",
+    "kv": "durum_led=1;led_ac=-1;led_kp=-1;dugme_pin=-1"
+   },
+   {
+    "name": "ESP-01 role + buton (GPIO0) + tek pinde 2 LED (GPIO3)",
+    "kv": "durum_led=1;led_ac=3;led_kp=3;led_sev=yuksek;dugme_pin=0;dugme_mod=vur"
+   },
+   {
+    "name": "ESP-12 / NodeMCU: role GPIO2, buton GPIO4, LED GPIO12/13",
+    "kv": "durum_led=16;led_ac=12;led_kp=13;led_sev=yuksek;dugme_pin=4;dugme_mod=vur"
+   }
+  ]
  }
 }

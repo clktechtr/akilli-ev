@@ -1,6 +1,6 @@
 {
   "oda": {
-    "version": "2.7.0",
+    "version": "2.8.0",
     "file": "oda_unit.bin",
     "label": "Oda ünitesi",
     "notes": "İlk sürüm: kurulum sayfası ve panelden güncelleme",
@@ -30,7 +30,7 @@
     "rolAd": "Pilli oda ünitesi (18650)"
   },
   "kombi_12": {
-    "version": "2.5.0",
+    "version": "2.6.0",
     "file": "kombi_12.bin",
     "label": "Kombi ünitesi",
     "notes": "İlk sürüm: kurulum sayfası ve panelden güncelleme",
@@ -40,7 +40,7 @@
     "rolAd": "Kombi ünitesi (röle)"
   },
   "genel_12": {
-    "version": "2.5.0",
+    "version": "2.6.0",
     "file": "genel_12.bin",
     "label": "Genel cihaz (priz / röle / sensör)",
     "notes": "İlk sürüm: kurulum sayfası ve panelden güncelleme",
@@ -50,7 +50,7 @@
     "rolAd": "Priz / röle / sensör"
   },
   "kombi": {
-    "version": "2.5.0",
+    "version": "2.6.0",
     "file": "kombi_unit.bin",
     "label": "Kombi ünitesi",
     "notes": "İlk sürüm: kurulum sayfası ve panelden güncelleme",
@@ -60,7 +60,7 @@
     "rolAd": "Kombi ünitesi (röle)"
   },
   "genel": {
-    "version": "2.5.0",
+    "version": "2.6.0",
     "file": "genel_unit.bin",
     "label": "Genel cihaz (priz / röle / sensör)",
     "notes": "İlk sürüm: kurulum sayfası ve panelden güncelleme",

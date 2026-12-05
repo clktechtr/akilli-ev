@@ -121,3 +121,20 @@ Kartın üstündeki dahili LED, cihazın bağlantı durumunu gösterir. Ekran ve
 | Sürekli yanık (kombi ve genel cihaz) | Sunucuya bağlı ve röle açık |
 
 Hangi kartta hangi pin: ESP-12 kartlarında (NodeMCU/Wemos/çıplak modül) LED ya GPIO16 ya GPIO2 üzerindedir; yazılım ikisini birlikte sürer. ESP-01'de mavi LED GPIO1 (TX) üzerindedir: **kombi ünitesi** bunu kullanır, bu yüzden `SERIAL_DEBUG` varsayılan olarak `false` olur (Seri Monitör'e ihtiyaç olursa `true` yapılır, o zaman LED durum göstermez). Nokia (PCD8544) ekran GPIO16 ve GPIO2'yi ekran için kullandığından LED kapatılır; DHT11/22 sensör GPIO2'deyse ikinci LED susar.
+
+
+## Röle LED'leri ve buton (2.6.0 / oda 2.8.0)
+
+Donanım ayarlarında (kurulum sayfası veya panel > cihaz > Donanım):
+
+| Ayar | Anlamı |
+|---|---|
+| `led_ac` | Röle AÇIKken yanan LED pini (yoksa -1) |
+| `led_kp` | Röle KAPALIyken yanan LED pini (yoksa -1). `led_ac` ile aynı pin: tek pinde iki LED |
+| `led_sev` | `yuksek`: pin-direnç-LED-GND. `dusuk`: 3V3-direnç-LED-pin |
+| `dugme_pin` | Buton pini (öbür ucu GND) |
+| `dugme_mod` | `vur`: her basışta değiştir. `tut`: basılıyken açık |
+| `manuel_dk` | Yalnız kombi: vur türünde elle durumun süresi |
+
+Tek pinde iki LED: pinden direnç üzerinden GND'ye giden LED "açık", 3V3'ten direnç üzerinden pine giden LED "kapalı" içindir. ESP-01'de GPIO3 (RX) bunun için uygundur.
+Oda ünitesinde LED'ler kombi durumunu gösterir. Kurulum ağı: vur türünde butona 6 sn, tut türünde 10 sn basılı tut.
