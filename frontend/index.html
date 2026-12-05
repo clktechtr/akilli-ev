@@ -36,8 +36,18 @@
 <!-- UYGULAMA -->
 <div id="app" hidden>
   <header>
-    <div><div id="greet"></div><div id="home-name" class="title">Akıllı Ev</div></div>
-    <div class="hd-right"><div id="conn" class="conn"></div><button id="nc-btn" class="icon-btn" type="button" aria-label="Bildirimler"><svg viewBox="0 0 24 24"><path d="M6 9a6 6 0 1 1 12 0c0 5 2 6.5 2 6.5H4S6 14 6 9z"/><path d="M10 19a2 2 0 0 0 4 0"/></svg><span class="nb" id="nc-nb" hidden></span></button><div id="clock" class="clock" aria-hidden="true"></div><button id="fs-btn" class="mini fs" type="button" aria-label="Tam ekran">Tam ekran</button></div>
+    <div class="hd-left"><div id="greet"></div><div id="home-name" class="title">Akıllı Ev</div></div>
+    <div class="hd-mid" id="hd-mid" aria-live="off">
+      <div id="hd-wx" class="hd-wx" hidden></div>
+      <div id="hd-date" class="hd-date"></div>
+      <div id="clock" class="clock" aria-hidden="true"></div>
+    </div>
+    <div class="hd-right">
+      <div id="conn" class="conn"></div>
+      <button id="fs-btn" class="mini fs" type="button" aria-label="Tam ekran">Tam ekran</button>
+      <button id="home-edit" class="mini" type="button">Düzenle</button>
+      <button id="nc-btn" class="icon-btn" type="button" aria-label="Bildirimler"><svg viewBox="0 0 24 24"><path d="M6 9a6 6 0 1 1 12 0c0 5 2 6.5 2 6.5H4S6 14 6 9z"/><path d="M10 19a2 2 0 0 0 4 0"/></svg><span class="nb" id="nc-nb" hidden></span></button>
+    </div>
   </header>
 
   <main>
@@ -50,7 +60,6 @@
         <div class="row">
           <button class="mini" id="home-add" type="button" hidden>+ Kart ekle</button>
           <button class="mini" id="home-reset" type="button" hidden>Varsayılan</button>
-          <button class="mini" id="home-edit" type="button">Düzenle</button>
         </div>
       </div>
 
@@ -276,18 +285,30 @@
       </div>
       <form id="sched-form" class="card">
         <div class="label">Yeni program</div>
+        <div class="label sub">Hangi cihaza?</div>
+        <div id="s-target" class="chips"></div>
+        <div class="label sub">Günler</div>
         <div id="day-pick" class="days"></div>
-        <div class="grid2">
-          <label>Saat<input type="time" id="s-time" value="07:00" required></label>
+        <label>Saat<input type="time" id="s-time" value="07:00" required></label>
+        <div id="s-box-th">
           <label>Hedef (°C)<input type="number" id="s-hedef" step="0.1" min="5" max="35" placeholder="22.0"></label>
+          <label>Termostat modu
+            <select id="s-mode">
+              <option value="">Değiştirme</option>
+              <option value="auto">Otomatik</option>
+              <option value="off">Kapalı</option>
+            </select>
+          </label>
         </div>
-        <label>Termostat modu
-          <select id="s-mode">
-            <option value="">Değiştirme</option>
-            <option value="auto">Otomatik</option>
-            <option value="off">Kapalı</option>
-          </select>
-        </label>
+        <div id="s-box-dev" hidden>
+          <div class="grid2">
+            <label>İşlem
+              <select id="s-action"><option value="ON">Aç</option><option value="OFF">Kapat</option></select>
+            </label>
+            <label>Açık kalma (dk)<input type="number" id="s-min" min="1" max="1440" step="1" placeholder="boş = süresiz"></label>
+          </div>
+          <p class="muted small">Süre yazarsan cihaz o kadar dakika sonra kendiliğinden kapanır.</p>
+        </div>
         <button class="btn primary" type="submit">Programı ekle</button>
       </form>
     </section>
@@ -299,6 +320,12 @@
         <button role="tab" data-st="hesap" class="on">Hesap</button>
         <button role="tab" data-st="sistem">Sistem</button>
         <button role="tab" data-st="gunluk" id="st-log" hidden>Günlük</button>
+      </div>
+
+      <div class="card" id="awake-card" data-st="hesap">
+        <div class="label">Ekran</div>
+        <label class="check"><input type="checkbox" id="ka-toggle"> Ekranı açık tut</label>
+        <p class="muted small" id="ka-info">Panel açıkken ekranın kararmasını engeller. Tabletin ayarındaki en uzun bekleme süresini (ör. 30 dk) aşmak için kullanılır. Sayfaya bir kez dokunmak gerekir.</p>
       </div>
 
       <div class="card" id="push-card" data-st="hesap">

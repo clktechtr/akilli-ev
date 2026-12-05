@@ -107,6 +107,10 @@ CREATE TABLE IF NOT EXISTS push_subs (
 );
 `);
 
+for (const col of ['device_id INTEGER', 'action TEXT', 'minutes REAL']) {
+  try { db.exec('ALTER TABLE schedules ADD COLUMN ' + col); } catch { /* sutun zaten var */ }
+}
+
 const q = {
   userCount: db.prepare('SELECT COUNT(*) AS n FROM users'),
   userByEmail: db.prepare('SELECT * FROM users WHERE email = ?'),
@@ -131,7 +135,7 @@ const q = {
     GROUP BY 1 ORDER BY 1`),
   schedList: db.prepare('SELECT * FROM schedules WHERE home_id = ? ORDER BY time, id'),
   schedAll: db.prepare('SELECT * FROM schedules WHERE enabled = 1'),
-  schedInsert: db.prepare('INSERT INTO schedules (home_id, days, time, hedef, mode, enabled) VALUES (?, ?, ?, ?, ?, 1)'),
+  schedInsert: db.prepare('INSERT INTO schedules (home_id, days, time, hedef, mode, enabled, device_id, action, minutes) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)'),
   schedGet: db.prepare('SELECT * FROM schedules WHERE id = ? AND home_id = ?'),
   schedDelete: db.prepare('DELETE FROM schedules WHERE id = ? AND home_id = ?'),
   schedEnable: db.prepare('UPDATE schedules SET enabled = ? WHERE id = ? AND home_id = ?'),
@@ -1143,7 +1147,7 @@ app.get('/api/history', auth, wrap((req, res) => {
 
 // ---- program
 function schedOut(r) {
-  return { id: r.id, days: r.days.split(',').map(Number), time: r.time, hedef: r.hedef, mode: r.mode, enabled: !!r.enabled };
+  return { id: r.id, days: r.days.split(',').map(Number), time: r.time, hedef: r.hedef, mode: r.mode, enabled: !!r.enabled, device_id: r.device_id || null, action: r.action || null, minutes: r.minutes || null };
 }
 
 app.get('/api/schedules', auth, wrap((req, res) => {
@@ -1156,6 +1160,21 @@ app.post('/api/schedules', auth, wrap((req, res) => {
   if (!days.length) throw httpErr(400, 'En az bir gün seç');
   const time = String(req.body.time || '');
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw httpErr(400, 'Saat SS:DD biçiminde olmalı');
+  if (req.body.device_id) {                       // bir cihaza (röle) program
+    const row = q.devGet.get(parseInt(req.body.device_id, 10), home.id);
+    const dev = row && devices.get(row.id);
+    if (!dev) throw httpErr(404, 'Cihaz bulunamadı');
+    if (!hasSwitch(dev.kind)) throw httpErr(400, 'Bu cihaz röle değil');
+    const action = String(req.body.action || '').toUpperCase();
+    if (!['ON', 'OFF'].includes(action)) throw httpErr(400, 'İşlem Aç veya Kapat olmalı');
+    let minutes = null;
+    if (action === 'ON' && req.body.minutes !== undefined && req.body.minutes !== null && req.body.minutes !== '') {
+      minutes = num(req.body.minutes, 1, 1440);
+      if (minutes === null) throw httpErr(400, 'Süre 1 ile 1440 dakika arasında olmalı');
+    }
+    const r = q.schedInsert.run(home.id, days.join(','), time, null, null, dev.id, action, minutes);
+    return res.json({ schedule: schedOut(q.schedGet.get(r.lastInsertRowid, home.id)) });
+  }
   let hedef = null;
   if (req.body.hedef !== undefined && req.body.hedef !== null && req.body.hedef !== '') {
     hedef = num(req.body.hedef, 5, 35);
@@ -1165,7 +1184,7 @@ app.post('/api/schedules', auth, wrap((req, res) => {
   const mode = req.body.mode || null;
   if (mode !== null && !['auto', 'off'].includes(mode)) throw httpErr(400, 'Geçersiz mod');
   if (hedef === null && mode === null) throw httpErr(400, 'Hedef sicaklik veya mod gerekli');
-  const r = q.schedInsert.run(home.id, days.join(','), time, hedef, mode);
+  const r = q.schedInsert.run(home.id, days.join(','), time, hedef, mode, null, null, null);
   res.json({ schedule: schedOut(q.schedGet.get(r.lastInsertRowid, home.id)) });
 }));
 
@@ -1431,6 +1450,20 @@ function runSchedules() {
     if (!live) continue;
     if (getAway(live)) continue;              // tatil modunda program calismaz
     q.schedLastRun.run(key, r.id);
+    if (r.device_id) {
+      try {
+        const dev = devices.get(r.device_id);
+        if (!dev) continue;
+        deviceCommand(dev, r.action);
+        if (r.action === 'ON' && r.minutes) {
+          const rec = { at: Date.now() + Math.round(r.minutes * 60000), action: 'OFF' };
+          devTimers.set(dev.id, rec);
+          q.kvSet.run(`dtimer:${dev.id}`, JSON.stringify(rec), Math.floor(Date.now() / 1000));
+        } else clearDevTimer(dev.id);
+        console.log(`[program] ${key} cihaz=${dev.slug} ${r.action}${r.minutes ? ' ' + r.minutes + ' dk' : ''}`);
+      } catch (e) { console.error('[program] cihaz hatasi', e.message); }
+      continue;
+    }
     try {
       if (r.hedef !== null) setHedef(live, r.hedef);
       if (r.mode) setAyar(live, { mode: r.mode });

@@ -173,7 +173,7 @@ function showView(name) {
   $$('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.view === name));
   if (name === 'home') { loadHistory(); loadStats(); }
   if (name === 'dev') { if (detailKey) closeDetail(); loadDevices(); }
-  if (name === 'prog') loadSchedules();
+  if (name === 'prog') { buildTargets(); loadSchedules(); }
   if (name === 'set') { fillSettings(true); if (isAdmin()) { loadUsers(); sysCheck(false, false); if ($('#v-set').dataset.tab === 'gunluk') logLoad(); if ($('#v-set').dataset.tab === 'sistem') srvLoad(); } }
   window.scrollTo(0, 0);
 }
@@ -1269,6 +1269,11 @@ async function loadSchedules() {
       const left = el('div');
       left.appendChild(el('div', 'sched-time', s.time));
       const parts = [daysText(s.days)];
+      if (s.device_id) {
+        const d = devices.find((x) => x.id === s.device_id);
+        parts.unshift(d ? d.name : 'Silinmiş cihaz');
+        parts.push(s.action === 'ON' ? 'Aç' + (s.minutes ? ' · ' + s.minutes + ' dk sonra kapanır' : '') : 'Kapat');
+      } else parts.unshift('Termostat');
       if (s.hedef !== null) parts.push(s.hedef.toFixed(1) + ' °C');
       if (s.mode === 'off') parts.push('Termostat kapalı');
       if (s.mode === 'auto') parts.push('Otomatik');
@@ -1296,11 +1301,35 @@ function buildDayPicker() {
   });
 }
 
+let schedTarget = 'th';
+function buildTargets() {
+  const box = $('#s-target');
+  if (!box) return;
+  box.textContent = '';
+  const items = [['th', 'Termostat (kombi)']];
+  devices.filter((d) => d.kind === 'switch' || d.kind === 'switch_sensor').forEach((d) => items.push([String(d.id), d.name]));
+  if (!items.some(([id]) => id === schedTarget)) schedTarget = 'th';
+  items.forEach(([id, name]) => {
+    const b = el('button', 'chip' + (id === schedTarget ? ' on' : ''), name);
+    b.type = 'button';
+    b.onclick = () => { schedTarget = id; buildTargets(); };
+    box.appendChild(b);
+  });
+  $('#s-box-th').hidden = schedTarget !== 'th';
+  $('#s-box-dev').hidden = schedTarget === 'th';
+}
+
 async function addSchedule(ev) {
   ev.preventDefault();
   const days = $$('#day-pick .day.on').map((d) => Number(d.dataset.day));
-  const hedef = $('#s-hedef').value;
-  const body = { days, time: $('#s-time').value, hedef: hedef === '' ? null : parseFloat(hedef), mode: $('#s-mode').value || null };
+  let body;
+  if (schedTarget === 'th') {
+    const hedef = $('#s-hedef').value;
+    body = { days, time: $('#s-time').value, hedef: hedef === '' ? null : parseFloat(hedef), mode: $('#s-mode').value || null };
+  } else {
+    const mn = $('#s-min').value;
+    body = { days, time: $('#s-time').value, device_id: Number(schedTarget), action: $('#s-action').value, minutes: $('#s-action').value === 'ON' && mn !== '' ? parseFloat(mn) : null };
+  }
   try {
     await api('/api/schedules', 'POST', body);
     toast('Program eklendi');
@@ -1655,7 +1684,9 @@ const W_SYS = {
   namaz: { t: 'Namaz vakitleri', d: 'Konuma göre günlük vakitler', min: 'm', info: 1 },
 };
 const W_CAMS = [1, 2, 3, 4];
-const W_SIZE = { s: 'Küçük', m: 'Orta', l: 'Büyük', xl: 'Tam' };
+const W_SIZE = { xs: 'Çok küçük', s: 'Küçük', sm: 'Küçük+', m: 'Orta', ml: 'Orta+', l: 'Büyük', xl: 'Tam' };
+const W_ORD = ['xs', 's', 'sm', 'm', 'ml', 'l', 'xl'];
+const W_LBL = { tablet: { s: 'S', sm: 'S+', m: 'M', ml: 'M+', l: 'L', xl: 'Tam' }, phone: { xs: '⅓', s: '½', sm: '⅔', m: 'Tam' } };
 const wMq = window.matchMedia('(min-width: 900px)');
 const wCls = () => (wMq.matches ? 'tablet' : 'phone');
 const wPool = {};          // sistem karti -> eleman
@@ -1665,10 +1696,15 @@ let wLayout = null, wEditing = false;
 
 const wSizes = (id) => {
   const min = id.startsWith('dev:') || id.startsWith('cam:') ? 's' : W_SYS[id].min;
-  const all = wCls() === 'phone' ? ['s', 'm'] : ['s', 'm', 'l', 'xl'];
-  return min === 'm' ? all.slice(1) : all;
+  const all = wCls() === 'phone' ? ['xs', 's', 'sm', 'm'] : ['s', 'sm', 'm', 'ml', 'l', 'xl'];
+  const lo = W_ORD.indexOf(min);
+  return all.filter((x) => W_ORD.indexOf(x) >= lo);
 };
-const wBigDev = (s) => (wCls() === 'phone' ? s === 'm' : s === 'l' || s === 'xl');
+const wBigDev = (s) => (wCls() === 'phone' ? s === 'm' : s === 'ml' || s === 'l' || s === 'xl');
+const wNearest = (id, s) => {
+  const ok = wSizes(id), i = W_ORD.indexOf(s);
+  return ok.reduce((b, x) => (Math.abs(W_ORD.indexOf(x) - i) < Math.abs(W_ORD.indexOf(b) - i) ? x : b), ok[0]);
+};
 
 function wDefault() {
   const tablet = wCls() === 'tablet';
@@ -1684,7 +1720,7 @@ function wLoad() {
   try { l = JSON.parse(localStorage.getItem('ev-layout-' + wCls()) || 'null'); } catch { /* yok say */ }
   if (!Array.isArray(l) || !l.length) l = wDefault();
   l = l.filter((it, i) => it && typeof it.id === 'string' && wValid(it.id) && l.findIndex((x) => x.id === it.id) === i);
-  l.forEach((it) => { if (!wSizes(it.id).includes(it.s)) it.s = wSizes(it.id)[0]; });
+  l.forEach((it) => { if (!wSizes(it.id).includes(it.s)) it.s = wNearest(it.id, it.s); });
   wLayout = l;
 }
 function wSave() { try { localStorage.setItem('ev-layout-' + wCls(), JSON.stringify(wLayout)); } catch { /* yok say */ } }
@@ -1886,8 +1922,28 @@ async function bLoadNz() {
   bNz = bGet('ev-nz'); bBusy.nz = false; bRender();
 }
 
+function bHeader(now) {
+  const dEl = document.getElementById('hd-date'), wEl = document.getElementById('hd-wx');
+  if (dEl) {
+    const uz = now.toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' });
+    const kz = now.toLocaleDateString('tr-TR', { weekday: 'short', day: 'numeric', month: 'short' });
+    if (dEl.dataset.k !== uz) { dEl.dataset.k = uz; dEl.textContent = ''; const a = el('span', 'd-long', uz), b = el('span', 'd-short', kz); dEl.append(a, b); }
+  }
+  if (wEl) {
+    if (!bWx) { wEl.hidden = true; return; }
+    const c = bWx.cur, info = B_WX[c.weather_code] || ['🌡️', ''];
+    wEl.hidden = false;
+    wEl.textContent = '';
+    wEl.title = bLoc.name + ' · ' + info[1];
+    const dd = bWx.day;
+    wEl.append(el('span', 'wx-i', info[0]), el('b', '', Math.round(c.temperature_2m) + '°'),
+      el('small', '', dd ? Math.round(dd.temperature_2m_max[0]) + '° / ' + Math.round(dd.temperature_2m_min[0]) + '°' : ''));
+  }
+}
+
 function bRender() {
   const now = new Date();
+  bHeader(now);
   const t = wPool.tarih;
   if (t) {
     t.day.textContent = now.getDate();
@@ -1900,14 +1956,14 @@ function bRender() {
   const w = wPool.hava;
   if (w) {
     w.city.textContent = bLoc.name;
-    if (!bWx) { w.val.textContent = '--°'; w.sub.textContent = 'Veri bekleniyor (internet gerekir)'; w.ico.textContent = '🌡️'; w.fc.textContent = ''; }
+    w.fc.textContent = '';
+    if (!bWx) { w.val.textContent = '--°'; w.sub.textContent = 'Veri bekleniyor (internet gerekir)'; w.ico.textContent = '🌡️'; w.det.textContent = ''; }
     else {
       const c = bWx.cur, info = B_WX[c.weather_code] || ['🌡️', ''];
       w.ico.textContent = info[0];
       w.val.textContent = Math.round(c.temperature_2m) + '°';
       w.sub.textContent = info[1] + ' · hissedilen ' + Math.round(c.apparent_temperature) + '°';
       w.det.textContent = 'Nem %' + Math.round(c.relative_humidity_2m) + ' · rüzgâr ' + Math.round(c.wind_speed_10m) + ' km/sa' + (Date.now() - bWx.t > 3 * 3600e3 ? ' · eski veri' : '');
-      w.fc.textContent = '';
       const dd = bWx.day;
       for (let i = 0; i < Math.min(4, dd.time.length); i++) {
         const day = new Date(dd.time[i] + 'T12:00');
@@ -1920,10 +1976,10 @@ function bRender() {
   }
   const n = wPool.namaz;
   if (n) {
-    n.city.textContent = bLoc.name;
     n.list.textContent = '';
-    if (!bNz) { n.next.textContent = 'Hesaplanıyor…'; n.left.textContent = ''; }
+    if (!bNz) { n.city.textContent = bLoc.name; n.next.textContent = 'Hesaplanıyor…'; n.left.textContent = ''; }
     else {
+      n.city.textContent = bLoc.name + ' · ' + (bNz.kaynak === 'diyanet' ? 'Diyanet' : 'yaklaşık hesap');
       const mins = B_VAKIT.map(([k]) => { const [h, m] = bNz.tm[k].split(':').map(Number); return h * 60 + m; });
       const cur = now.getHours() * 60 + now.getMinutes();
       let nx = mins.findIndex((m) => m > cur), left;
@@ -1935,7 +1991,6 @@ function bRender() {
         r.append(el('span', '', ad), el('b', '', bNz.tm[k]));
         n.list.appendChild(r);
       });
-      n.src.textContent = bNz.kaynak === 'diyanet' ? 'Diyanet yöntemi' : 'Yaklaşık hesap (internet yok)';
     }
   }
 }
@@ -1956,14 +2011,16 @@ function bBuild(id) {
   if (id === 'hava') {
     const head = el('div', 'w-head'); const city = el('div', 'w-name'); head.append(city); bGear(head);
     const main = el('div', 'wx-main'); const ico = el('span', 'wx-ico'); const val = el('div', 'w-val');
-    main.append(ico, val);
     const c = { root: r, city, ico, val, sub: el('div', 'w-sub'), det: el('div', 'w-sub'), fc: el('div', 'wx-fc') };
-    r.append(head, main, c.sub, c.det, c.fc); return c;
+    const txt = el('div', 'wx-txt'); txt.append(c.sub, c.det);
+    main.append(ico, val, txt);
+    const body = el('div', 'wx-body'); body.append(main, c.fc);
+    r.append(head, body); return c;
   }
-  const head = el('div', 'w-head'); head.append(el('div', 'w-name', 'Namaz vakitleri')); bGear(head);
-  const c = { root: r, city: el('div', 'w-sub'), next: el('div', 'nz-next'), left: el('div', 'nz-left'), list: el('div', 'nz-list'), src: el('div', 'w-sub') };
-  const top = el('div', 'nz-top'); const l = el('div'); l.append(c.next, c.left); top.append(l, c.city);
-  r.append(head, top, c.list, c.src); return c;
+  const head = el('div', 'w-head'); const nm = el('div', 'w-name', 'Namaz vakitleri'); head.append(nm); bGear(head);
+  const c = { root: r, city: el('div', 'w-sub nz-city'), next: el('span', 'nz-next'), left: el('b', 'nz-left'), list: el('div', 'nz-list') };
+  const top = el('div', 'nz-top'); top.append(c.next, c.left);
+  r.append(head, top, c.list, c.city); return c;
 }
 
 function bSheet() {
@@ -2009,7 +2066,8 @@ function bSheet() {
 }
 
 function bInit() {
-  setInterval(() => { bRender(); if (wPool.hava) bLoadWx(); if (wPool.namaz) bLoadNz(); }, 30000);
+  bLoadWx(); bRender();
+  setInterval(() => { bRender(); bLoadWx(); if (wPool.namaz) bLoadNz(); }, 30000);
 }
 
 function wTools(e, i) {
@@ -2028,7 +2086,7 @@ function wTools(e, i) {
   if (sizes.length > 1) {
     const seg = el('div', 'seg');
     sizes.forEach((sz) => {
-      const b = el('button', sz === it.s ? 'on' : '', wCls() === 'phone' ? (sz === 's' ? 'Yarım' : 'Tam') : sz.toUpperCase());
+      const b = el('button', sz === it.s ? 'on' : '', W_LBL[wCls()][sz]);
       b.type = 'button'; b.title = W_SIZE[sz];
       b.onclick = () => { it.s = sz; wSave(); wApply(); };
       seg.appendChild(b);
@@ -2045,6 +2103,29 @@ function wMove(i, d) {
   if (j < 0 || j >= wLayout.length) return;
   [wLayout[i], wLayout[j]] = [wLayout[j], wLayout[i]];
   wSave(); wApply();
+}
+
+let wRO = null, wMasonRaf = 0;
+function wMason() {
+  cancelAnimationFrame(wMasonRaf);
+  wMasonRaf = requestAnimationFrame(() => {
+    const g = $('#wgrid');
+    if (!g) return;
+    g.classList.add('mason');
+    const gap = wMq.matches ? 16 : 12;
+    [...g.children].forEach((c) => {
+      const v = 'span ' + Math.max(1, Math.ceil((c.offsetHeight + gap) / 4));
+      if (c.style.gridRowEnd !== v) c.style.gridRowEnd = v;
+    });
+  });
+}
+function wObserve() {
+  const g = $('#wgrid');
+  if (!g || typeof ResizeObserver === 'undefined') return;
+  if (!wRO) wRO = new ResizeObserver(wMason);
+  wRO.disconnect();
+  [...g.children].forEach((c) => wRO.observe(c));
+  wMason();
 }
 
 function wApply() {
@@ -2066,6 +2147,7 @@ function wApply() {
   want.forEach((e, i) => wTools(e, wLayout.indexOf(keep[i])));
   // buyuk cihaz kartlarinda grafik
   wLayout.forEach((it) => { if (it.id.startsWith('dev:')) { const c = wDevs.get(it.id.slice(4)); const d = c && devices.find((x) => x.slug === it.id.slice(4)); if (c && d) wDevUpdate(c, d); } });
+  wObserve();
   $('#v-home').classList.toggle('editing', wEditing);
   $('#home-add').hidden = !wEditing; $('#home-reset').hidden = !wEditing;
   $('#home-edit').textContent = wEditing ? 'Bitti' : 'Düzenle';
@@ -2106,7 +2188,6 @@ function wInit() {
   $$('#wgrid > [data-w]').forEach((e) => { wPool[e.dataset.w] = e; });
   wLoad();
   wApply();
-  { const row = $('.home-bar .row'), hr = $('.hd-right'); if (row && hr && !row.classList.contains('hd-edit')) { row.classList.add('hd-edit'); hr.insertBefore(row, hr.firstChild); } }
   $('#home-edit').addEventListener('click', () => { wEditing = !wEditing; wApply(); if (wEditing && !devices.length) loadDevices(true); });
   $('#home-add').addEventListener('click', () => { if (!devices.length) loadDevices(true).then(wSheet); else wSheet(); });
   $('#home-reset').addEventListener('click', () => { if (confirm('Ana ekran varsayılan düzene dönsün mü?')) { wLayout = wDefault(); wSave(); wApply(); } });
@@ -2321,6 +2402,37 @@ async function cmdInit() {
   const ck = document.getElementById('clock');
   function tick() { if (ck) ck.textContent = new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }); }
   tick(); setInterval(tick, 20000);
+
+  // ekran acik tut: Wake Lock (yalniz https) + sessiz gizli video (http'de de calisir)
+  const KA = 'ev-awake';
+  const wide = window.matchMedia('(min-width: 900px)').matches;
+  let on = wide;
+  try { const v = localStorage.getItem(KA); if (v !== null) on = v === '1'; } catch { /* yok say */ }
+  let vid = null, lock = null;
+  function mkVid() {
+    if (vid) return vid;
+    vid = document.createElement('video');
+    vid.muted = true; vid.loop = true; vid.setAttribute('playsinline', ''); vid.setAttribute('aria-hidden', 'true');
+    vid.style.cssText = 'position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:0.02;pointer-events:none;z-index:-1';
+    vid.innerHTML = '<source src="keepawake.webm" type="video/webm"><source src="keepawake.mp4" type="video/mp4">';
+    vid.addEventListener('pause', () => { if (on && !document.hidden) vid.play().catch(() => {}); });
+    document.body.appendChild(vid);
+    return vid;
+  }
+  async function hold() {
+    if (!on) return;
+    try { await mkVid().play(); } catch { /* ilk dokunusu bekler */ }
+    try { if (navigator.wakeLock && !lock) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); } } catch { /* yok say */ }
+  }
+  function release() { if (vid) vid.pause(); if (lock) { lock.release().catch(() => {}); lock = null; } }
+  const tg = document.getElementById('ka-toggle');
+  if (tg) {
+    tg.checked = on;
+    tg.addEventListener('change', () => { on = tg.checked; try { localStorage.setItem(KA, on ? '1' : '0'); } catch { /* yok say */ } if (on) hold(); else release(); });
+  }
+  ['pointerdown', 'keydown', 'touchend'].forEach((ev) => document.addEventListener(ev, hold, { passive: true }));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { lock = null; hold(); } });
+  hold();
   const fs = document.getElementById('fs-btn');
   if (fs) {
     if (!document.documentElement.requestFullscreen) fs.remove();

@@ -2,6 +2,16 @@
 
 Her sürüm "## sürüm - tarih" başlığıyla başlar. Panelde "Güncelle" ekranında, kurulu sürümden yeni olan bölümler gösterilir.
 
+## 1.16.0 - 2026-12-05
+- **Program, her cihaza:** Program sayfasında "Hangi cihaza?" seçicisi eklendi; termostatın yanında ekli tüm röle cihazları listelenir. Cihaza program: Aç veya Kapat, istenirse "açık kalma süresi" (dk) ile kendiliğinden kapanma.
+- **Başlık yenilendi:** Ortada saat, tarih ve bugünün hava durumu (sıcaklık, en yüksek/en düşük); sağda Tam ekran, Düzenle ve Bildirim düğmeleri. Düğmeler küçüldü, uzaktan okunacak değerler büyük kaldı.
+- **Okunabilirlik:** Isıtma kartı soluk turuncu ve siyah yazı yerine koyu turuncu üzerinde beyaz yazı; kartın altındaki kutular dar kartlarda 2x2 olur, "Otomatik" ve "Bugün" gibi değerler artık sığar.
+- **Kart ızgarası:** İnce 12 sütunlu ızgara ve ara boyutlar (S, S+, M, M+, L, Tam; telefonda ⅓, ½, ⅔, Tam). Kartlar içeriği kadar yer kaplar, boyut değişince boşluk büyümez. Kartın içindeki yazı ve düğmeler kartın genişliğine göre uyum sağlar.
+- **Bilgi kartları kompakt:** Tarih, hava durumu ve namaz vakitleri kısa kartlar; diğer kartları aşağı itmez.
+- **Ekranı açık tut:** Ayarlar > Hesap > Ekran. Tabletin 30 dakikalık sınırını aşar (sessiz gizli video + Wake Lock). Tablette varsayılan açık; sayfaya bir kez dokunmak gerekir.
+- **Yarı saydam yan menü** (tablet).
+- Cihazlar sayfasında sağa taşma düzeltildi.
+
 ## 1.15.0 - 2026-12-05
 - **Bilgi kartları:** Ana ekrana isteğe bağlı üç yeni kart: **Tarih** (gün, ay, hicri tarih), **Hava durumu** (anlık sıcaklık, hissedilen, nem, rüzgâr, 4 günlük tahmin) ve **Namaz vakitleri** (altı vakit, bir sonraki vakte kalan süre). Düzenle > Kart ekle > "Bilgi" bölümünden eklenir, sıralanır ve boyutlandırılır.
 - **Konum:** Hava ve namaz kartlarındaki 📍 düğmesiyle konum seçilir: "Konumumu bul", hazır büyük şehirler veya ad ile arama. Varsayılan İstanbul.
